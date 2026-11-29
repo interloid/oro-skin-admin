@@ -15,6 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { useArticle, useDeleteArticle, useUpdateArticle } from '@/hooks/use-articles';
 import { useLeave } from '@/hooks/use-leave';
+import { useUploadsRunning } from '@/hooks/use-uploads';
 import { articleChanges, articleToForm, type ArticleForm } from '@/lib/articles';
 import { formatDateTime } from '@/lib/format';
 import { errorMessage, isApiError } from '@/lib/http';
@@ -77,13 +78,14 @@ function Editor({ stored, onSaved }: { stored: AdminArticle; onSaved: () => void
   const update = useUpdateArticle(stored.handle);
   const remove = useDeleteArticle(stored.handle);
   const { leaving, leave } = useLeave();
+  const { uploading, onBusyChange } = useUploadsRunning();
   const [start] = useState<ArticleForm>(() => articleToForm(stored));
   const [form, setForm] = useState<ArticleForm>(start);
 
   const { changes, errors } = articleChanges(stored, start, form);
   // A field that was touched and is now invalid is a change that is not in `changes`
   const dirty = Object.keys(changes).length > 0 || Object.keys(errors).length > 0;
-  const canSave = Object.keys(errors).length === 0 && Object.keys(changes).length > 0 && !update.isPending;
+  const canSave = Object.keys(errors).length === 0 && Object.keys(changes).length > 0 && !update.isPending && !uploading;
 
   function save() {
     if (!canSave) return;
@@ -148,7 +150,7 @@ function Editor({ stored, onSaved }: { stored: AdminArticle; onSaved: () => void
               save();
             }}
           >
-            <ArticleFields form={form} errors={errors} onChange={setForm} isNew={false} />
+            <ArticleFields form={form} errors={errors} onChange={setForm} isNew={false} onUploadingChange={onBusyChange} />
           </form>
         </CardContent>
       </Card>

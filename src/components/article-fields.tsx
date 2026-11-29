@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { ChipInput } from '@/components/chip-input';
 import { HtmlField } from '@/components/html-field';
+import { ImageInput } from '@/components/image-input';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -18,12 +19,15 @@ export function ArticleFields({
   errors,
   onChange,
   isNew,
+  onUploadingChange,
 }: {
   form: ArticleForm;
   errors: ArticleErrors;
   onChange: (form: ArticleForm) => void;
   /** A new article may leave the published time and the reading minutes to the API */
   isNew: boolean;
+  /** True while an image upload runs: the screen keeps its save button off until it ends */
+  onUploadingChange?: (busy: boolean) => void;
 }) {
   const id = useId();
   const set = (changes: Partial<ArticleForm>) => onChange({ ...form, ...changes });
@@ -88,20 +92,24 @@ export function ArticleFields({
       <div className="grid gap-5 md:grid-cols-2">
         <Field data-invalid={errors.image ? true : undefined}>
           <FieldLabel htmlFor={`${id}-image`}>Image</FieldLabel>
-          <Input
+          <ImageInput
             id={`${id}-image`}
             value={form.image}
+            onChange={(image) => set({ image })}
+            folder="articles"
+            label="the article image"
             maxLength={ARTICLE_LIMITS.image}
-            spellCheck={false}
             placeholder="/images/blog-glow.webp or https://..."
-            aria-invalid={errors.image ? true : undefined}
-            onChange={(event) => set({ image: event.target.value })}
+            invalid={Boolean(errors.image)}
+            describedBy={`${id}-image-hint`}
+            onBusyChange={onUploadingChange}
           />
           {errors.image ? (
-            <FieldError>{errors.image}</FieldError>
+            <FieldError id={`${id}-image-hint`}>{errors.image}</FieldError>
           ) : (
-            <FieldDescription>
-              A path on the shop's own domain or a full URL. Empty for no image. Files cannot be uploaded yet.
+            <FieldDescription id={`${id}-image-hint`}>
+              A path on the shop's own domain or a full URL, or upload a JPEG, PNG, WebP, AVIF or GIF file.
+              Empty for no image.
             </FieldDescription>
           )}
         </Field>

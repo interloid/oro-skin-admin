@@ -15,6 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { useCollection, useDeleteCollection, useUpdateCollection } from '@/hooks/use-collections';
 import { useLeave } from '@/hooks/use-leave';
+import { useUploadsRunning } from '@/hooks/use-uploads';
 import { collectionChanges, collectionToForm, type CollectionForm } from '@/lib/collections';
 import { formatDateTime } from '@/lib/format';
 import { errorMessage, isApiError } from '@/lib/http';
@@ -81,6 +82,7 @@ function Editor({ stored, onSaved }: { stored: AdminCollection; onSaved: () => v
   const update = useUpdateCollection(stored.handle);
   const remove = useDeleteCollection(stored.handle);
   const { leaving, leave } = useLeave();
+  const { uploading, onBusyChange } = useUploadsRunning();
   const [form, setForm] = useState<CollectionForm>(() => collectionToForm(stored));
 
   const { changes, errors } = collectionChanges(stored, form);
@@ -88,7 +90,7 @@ function Editor({ stored, onSaved }: { stored: AdminCollection; onSaved: () => v
   const dirty =
     Object.keys(changes).length > 0 || form.position.trim() !== start.position || form.title !== start.title;
   const valid = Object.keys(errors).length === 0;
-  const canSave = valid && Object.keys(changes).length > 0 && !update.isPending;
+  const canSave = valid && Object.keys(changes).length > 0 && !update.isPending && !uploading;
 
   function save() {
     if (!canSave) return;
@@ -156,6 +158,7 @@ function Editor({ stored, onSaved }: { stored: AdminCollection; onSaved: () => v
               form={form}
               errors={errors}
               onChange={setForm}
+              onUploadingChange={onBusyChange}
               positionNote="Lowest first in the shop's list of collections."
             />
           </CardContent>
