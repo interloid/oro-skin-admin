@@ -39,7 +39,9 @@ anything outside this folder.
 - A time typed by the admin goes through `localInputToIso` in `src/lib/order-events.ts` (the clock time plus
   the zone's offset). Never `new Date(text)` on the value of a `datetime-local` field.
 - A new handle or slug is checked with `checkHandle` (`src/lib/handles.ts`) and is final: no screen offers to
-  change one. Images are typed paths or URLs (no upload); an emptied image is sent as `null`.
+  change one. An image is a path or a URL, typed or filled by `ImageInput` (`components/image-input.tsx`,
+  which uploads through `POST /admin/uploads` and puts the answered `url` in the field); an emptied image is
+  sent as `null`. A form keeps its save button off while an upload runs (`useUploadsRunning`).
 - An article's `contentHtml` is stored exactly as sent: compare and send it untrimmed. Every other text is
   trimmed like the API trims it.
 - A delete always asks first (`DeleteCard` or `ConfirmDelete`) and shows the API's 409 sentence in the
@@ -117,6 +119,7 @@ anything outside this folder.
 - The libraries `react`, `router` and `data` (TanStack Query, Zod) have chunks of their own in
   `vite.config.ts`. The build must not warn about a large chunk; do not raise the limit. A screen whose code
   cannot be fetched shows `ScreenError` (the routes' `errorElement`).
-- Tests sit next to the code as `*.test.ts` and run in Node (no DOM): the API client, the admin-only rule, the
+- Tests sit next to the code as `*.test.ts` and run in Node (no DOM): the API client and the upload call
+  (`uploads.test.ts`, `hooks/use-uploads.test.ts`), the admin-only rule, the
   formatters, money, status moves, the timeline helpers and schema defaults, page editing, handles, the
   product, collection and article bodies, and the list and audit helpers.

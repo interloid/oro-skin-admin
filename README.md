@@ -86,8 +86,8 @@ public.
   portal does not know, so those rows show a placeholder.
   - **New product** (`POST /admin/products`): the handle (checked while it is typed), title, subtitle,
     vendor, type, tags, badges and description; up to 3 option names; the variants, each with its SKU, one
-    value per option, price, compare-at price, stock and the on-sale switch; the images as a list of paths or
-    URLs (there is no upload); and the collections as tick boxes. See "A new product".
+    value per option, price, compare-at price, stock, the on-sale switch and an image; the images as a list
+    of paths or URLs, each of which can be filled by an upload; and the collections as tick boxes. See "A new product".
   - One product: a form for the title, subtitle, vendor, type, tags and badges (chips: Enter or a comma adds
     one) and the description (`PATCH /admin/products/:handle`).
   - The description is HTML and the shop shows it exactly as written. The portal shows a **text preview**
@@ -212,8 +212,31 @@ These come from the API and are not up for debate.
 12. **Handles and slugs are final.** A new one is lowercase letters, digits and dashes, starting with a
     letter or a digit (`src/lib/handles.ts`, a copy of the API's rule; at most 100 characters for a page,
     150 for a product or a collection, 200 for an article). No route changes one afterwards.
-13. **Images are typed, not uploaded.** An image is a path on the storefront's domain (`/images/x.webp`) or
-    a full URL. An emptied image is sent as `null`.
+13. **An image is an address.** A path on the storefront's domain (`/images/x.webp`) or a full URL, typed or
+    filled by an upload (see "Image uploads"). An emptied image is sent as `null`.
+
+## Image uploads
+
+Every image field (a new product's images, the image of a new variant, a collection's and an article's
+image) has an **Upload** button next to the text field (`components/image-input.tsx`):
+
+- The file goes to `POST /admin/uploads` as `multipart/form-data` with the field's `folder` (`products`,
+  `collections` or `articles`). The answered `url` is put into the text field, which can still be edited
+  by hand. Nothing in the shop changes until the form is saved.
+- The picker offers JPEG, PNG, WebP, AVIF and GIF. The API decides from the bytes of the file and refuses
+  everything else (SVG too) with a 415. The size limit is the API's (`UPLOAD_MAX_BYTES`, 5 MiB by default),
+  so the portal does not repeat it.
+- A refusal shows a sentence under the field (`uploadRefusal` in `src/lib/uploads.ts`): 413 too large,
+  415 not an accepted image, 400 the API's reason, 502 the store failed; anything else the API's message.
+- A small preview shows an absolute `http(s)` address (a path belongs to the storefront's domain, which
+  the portal does not know). After an upload a line names the file and its size in pixels.
+- While a file is being sent the field is read-only, the button shows "Uploading", and the form's save
+  button is off (`useUploadsRunning`): a form saved then would go without the image. On the new-product
+  screen the remove buttons are off too, because the rows are numbered by place.
+- A file that was uploaded and then not used (the field was cleared or the form left unsaved) stays in the
+  store. The API can delete it (`DELETE /admin/uploads?path=`), but the portal does not call it.
+- The page editor edits sections as JSON, so its image `src` fields have no upload button: the address is
+  typed into the JSON.
 
 ## Money typed by the admin
 
@@ -346,13 +369,11 @@ features are new. The build must not warn about a large chunk: split, do not rai
 
 Not in this version, because the API has no admin endpoints for them yet:
 
-- **Image upload.** Every image is a typed path or URL. The portal cannot check that a path exists, and it
-  shows only absolute URLs as thumbnails.
 - **An "archived" flag on a product.** A product that is in an order, a cart or a subscription cannot be
   deleted, and nothing hides it: the only way to stop selling it is to turn every variant off.
 - **Changing a product after it is made**: its images, its option names, the order of its variants, a
   variant's SKU, title, option values and image, and its place in the catalogue. A variant's image can be
-  sent on create, but the portal has no field for it yet.
+  set only when the variant is made.
 - **A draft state** for articles and pages, and a preview: both are live as soon as they exist.
 - **Renaming a handle or a slug**, with a redirect from the old address.
 - **Choosing a product's collections on its own screen**: membership is changed on each collection's screen.
