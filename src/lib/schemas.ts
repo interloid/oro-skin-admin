@@ -25,11 +25,12 @@ export const authSessionSchema = z.object({ user: authUserSchema });
 
 export const adminSummarySchema = z.looseObject({
   customers: z.int(),
+  /** Every order but the unpaid ones (`paymentStatus` awaiting, expired or refunded) */
   orders: z.int(),
   products: z.int(),
   newsletterSubscribers: z.int(),
   contactMessages: z.int(),
-  /** Orders in the site's currency only; cancelled orders are left out */
+  /** Orders in the site's currency only; cancelled and unpaid orders are left out */
   revenue: z.int(),
   currency: z.string(),
   /** One line per currency that has orders, the site's first. Amounts in different currencies are never added. */
@@ -161,6 +162,19 @@ export const orderSchema = z.looseObject({
   cancelled: z.boolean().default(false),
   /** The timeline, oldest first */
   events: z.array(orderEventSchema).default([]),
+  /**
+   * Where the order stands with its payment, apart from `status` (the fulfilment). Read as text, like
+   * `status`; the values known today and what they allow are in `payment.ts`. An API from before payments
+   * sends none of these three fields: such an order took no payment.
+   */
+  paymentStatus: z.string().default('none'),
+  /** The card that paid. Null until the order is paid, or when it was not paid by card. */
+  card: z
+    .looseObject({ brand: z.string().nullable(), last4: z.string().nullable() })
+    .nullable()
+    .default(null),
+  /** When the payment came in, ISO. Null when not paid. */
+  paidAt: z.string().nullable().default(null),
 });
 export type Order = z.infer<typeof orderSchema>;
 

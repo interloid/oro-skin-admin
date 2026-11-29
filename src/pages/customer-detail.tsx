@@ -32,7 +32,7 @@ function CustomerOrders({ customerId }: { customerId: number }) {
       </CardHeader>
       <CardContent>
         {orders.isPending ? (
-          <TableSkeleton columns={['Order', 'Date', 'Customer', 'Status', 'Total']} rows={3} />
+          <TableSkeleton columns={['Order', 'Date', 'Customer', 'Status', 'Payment', 'Total']} rows={3} />
         ) : orders.isError ? (
           <ErrorState
             title="Could not load the orders"

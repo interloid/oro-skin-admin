@@ -29,6 +29,7 @@ import type { OrderChanges } from '@/lib/api';
 import { errorMessage } from '@/lib/http';
 import { isFinalStatus, nextStatuses } from '@/lib/order-status';
 import { statusLabel } from '@/lib/orders';
+import { orderEditLock } from '@/lib/payment';
 import type { Order } from '@/lib/schemas';
 
 const TRACKING_MAX = 64;
@@ -72,9 +73,13 @@ function OrderEditForm({
   const [delivery, setDelivery] = useState(order.estimatedDelivery ?? '');
   const [confirmCancel, setConfirmCancel] = useState(false);
 
+  // An unpaid order keeps its status and tracking number (the API answers 409); the delivery day can change
+  const lock = orderEditLock(order.paymentStatus);
   const changes: OrderChanges = {};
-  if (status !== order.status) changes.status = status;
-  if (tracking.trim() !== (order.trackingNumber ?? '')) changes.trackingNumber = tracking.trim() || null;
+  // Locked fields are never sent, even if the order became unpaid while the form was open
+  if (!lock.locked && status !== order.status) changes.status = status;
+  if (!lock.locked && tracking.trim() !== (order.trackingNumber ?? ''))
+    changes.trackingNumber = tracking.trim() || null;
   if (delivery !== (order.estimatedDelivery ?? '')) changes.estimatedDelivery = delivery || null;
   const dirty = Object.keys(changes).length > 0;
 
@@ -85,6 +90,7 @@ function OrderEditForm({
 
   const moves = nextStatuses(order.status);
   const final = isFinalStatus(order.status);
+  const statusOff = lock.locked || final || moves.length === 0;
   const cancelling = changes.status === 'cancelled';
 
   function save() {
@@ -107,10 +113,11 @@ function OrderEditForm({
         <CardTitle>
           <h2>Update the order</h2>
         </CardTitle>
-        <CardDescription>
-          {final
-            ? `A ${statusLabel(order.status).toLowerCase()} order keeps its status. Tracking and the delivery day can still change.`
-            : 'An order only moves forward. Steps may be skipped.'}
+        <CardDescription id={lock.locked ? `${id}-lock` : undefined}>
+          {lock.reason ??
+            (final
+              ? `A ${statusLabel(order.status).toLowerCase()} order keeps its status. Tracking and the delivery day can still change.`
+              : 'An order only moves forward. Steps may be skipped.')}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -124,10 +131,14 @@ function OrderEditForm({
           }}
         >
           <FieldGroup>
-            <Field data-disabled={final || undefined}>
+            <Field data-disabled={statusOff || undefined}>
               <FieldLabel htmlFor={`${id}-status`}>Status</FieldLabel>
-              <Select value={status} onValueChange={setStatus} disabled={final || moves.length === 0}>
-                <SelectTrigger id={`${id}-status`} className="w-full">
+              <Select value={status} onValueChange={setStatus} disabled={statusOff}>
+                <SelectTrigger
+                  id={`${id}-status`}
+                  className="w-full"
+                  aria-describedby={lock.locked ? `${id}-lock` : undefined}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -150,11 +161,13 @@ function OrderEditForm({
                 <FieldDescription>Delivered cannot be undone. The delivery time is set to now.</FieldDescription>
               )}
             </Field>
-            <Field>
+            <Field data-disabled={lock.locked || undefined}>
               <FieldLabel htmlFor={`${id}-tracking`}>Tracking number</FieldLabel>
               <Input
                 id={`${id}-tracking`}
                 value={tracking}
+                disabled={lock.locked}
+                aria-describedby={lock.locked ? `${id}-lock` : undefined}
                 maxLength={TRACKING_MAX}
                 autoComplete="off"
                 spellCheck={false}

@@ -56,18 +56,31 @@ public.
 
 - **Sign in.** Email and password. Errors from the API are shown in the form.
 - **Dashboard.** The numbers of `GET /admin/summary` and the eight latest orders. "Revenue" counts the orders
-  in the site's currency only. When the shop has orders in more than one currency, a table shows the revenue
+  in the site's currency only. "Orders" and "Revenue" leave out unpaid orders (payment awaiting, expired or
+  refunded); the API counts them that way. When the shop has orders in more than one currency, a table shows the revenue
   and the number of orders per currency: amounts in different currencies are never added together.
 - **Orders.** Every order, 25 per page, newest first (`GET /admin/orders/search`). The API does the search
   (order id, email, names, tracking number), the status filter and the paging; all three are in the address
-  bar. There is no column sorting any more: the API answers newest first only.
-  - One order (`GET /admin/orders/:id`): items, charges, discount codes, customer, shipping address,
+  bar. There is no column sorting any more: the API answers newest first only. A "Payment" column shows each
+  order's `paymentStatus` (the same table is on the dashboard and a customer's page). There is no payment
+  filter: the API has none, and the list is paged by the API, so the browser never holds every order.
+  - One order (`GET /admin/orders/:id`): items, charges, discount codes, payment, customer, shipping address,
     delivery, note and extra fields, and a form to change it (`PATCH /admin/orders/:id`).
+  - **Payment.** `paymentStatus` is apart from the status (the fulfilment). "No payment" (`none`: the demo
+    checkout and the seeded orders, shown as plain text, not a badge), "Awaiting payment" (placed, card not
+    charged yet, stock held; it expires by itself), "Paid", "Expired" (never paid; the order was cancelled and
+    its stock went back) and "Refunded" (paid after it had expired, refunded at once). The payment card also
+    shows the card ("Visa •••• 4242") and when it was paid. An unpaid order also has its payment badge next to
+    the status badge in the header.
   - **Status.** The menu offers only the moves the API allows: pending to processing, in transit, delivered
     or cancelled; processing to in transit, delivered or cancelled; in transit to delivered. Delivered and
     cancelled are final. Cancelling asks for confirmation and says that the stock goes back on sale.
   - **Tracking number** (up to 64 characters, empty for none) and **expected delivery** (a day, empty for
     none) can change in any status.
+  - **Unpaid orders** (payment awaiting, expired or refunded, or a payment status this portal does not know)
+    keep their status and tracking number: the API answers 409. The status menu and the tracking field are
+    off, and the card says why (`orderEditLock` in `src/lib/payment.ts`). The expected delivery day can still
+    change. If the API refuses anyway, its 409 sentence shows next to the form.
   - Only the fields that differ are sent. A refusal (400, 409) shows the API's own sentence next to the form.
   - **Timeline.** The order's `events`, oldest first, as the customer sees them on the order page and the
     track-order page: a marker per type, the title, the detail (the tracking number of a tracking step),
@@ -195,7 +208,8 @@ These come from the API and are not up for debate.
 7. **API answers are checked with Zod** (`src/lib/schemas.ts`). The schemas are written by hand from the API's
    `openapi.generated.json` and its Zod schemas. Extra fields are allowed, so the API can grow without breaking
    the portal. When the API changes a shape, change the schema here too. A field the API added later has a
-   default (an order's `events` is `[]` and `cancelled` is false), so an older API still works.
+   default (an order's `events` is `[]`, `cancelled` is false, `paymentStatus` is `none`, `card` and `paidAt`
+   are null), so an older API still works.
 8. **Writes send only what changed.** A `PATCH` body holds the fields that differ and nothing else (the API
    refuses an empty body and unknown fields). The save button is off while nothing differs. A create sends
    the required fields and the optional ones that are filled: the API has a default for the rest.
@@ -316,6 +330,7 @@ src/
     money.ts         money and stock typed by the admin, to minor units and back
     order-status.ts  the order statuses and the allowed moves
     order-events.ts  the timeline: sorting, the note form's checks, local date-time to ISO with its offset
+    payment.ts       payment labels, the card as text, which unpaid orders keep their status and tracking
     content.ts       editing a page or the site object without losing unknown keys; JSON parsing; a new
                      section and its id, a new page (empty or a copy), the pages that cannot be deleted
     handles.ts       the rule for a new handle or slug, and a handle suggested from a title
