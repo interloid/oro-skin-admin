@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { useCreateArticle } from '@/hooks/use-articles';
 import { useLeave } from '@/hooks/use-leave';
+import { useUploadsRunning } from '@/hooks/use-uploads';
 import { buildNewArticle, EMPTY_ARTICLE, type ArticleForm } from '@/lib/articles';
 import { checkHandle, HANDLE_MAX } from '@/lib/handles';
 import { errorMessage } from '@/lib/http';
@@ -20,6 +21,7 @@ export function ArticleNewPage() {
   const id = useId();
   const create = useCreateArticle();
   const { leaving, leave } = useLeave();
+  const { uploading, onBusyChange } = useUploadsRunning();
   const [handle, setHandle] = useState('');
   const [form, setForm] = useState<ArticleForm>(EMPTY_ARTICLE);
   const [tried, setTried] = useState(false);
@@ -32,7 +34,7 @@ export function ArticleNewPage() {
 
   function save() {
     setTried(true);
-    if (!valid || create.isPending) return;
+    if (!valid || create.isPending || uploading) return;
     create.mutate(body, {
       onSuccess: (article) => {
         toast.success(`Article "${article.title}" created. It is on the blog now.`);
@@ -50,7 +52,7 @@ export function ArticleNewPage() {
         description="An article of the blog. There is no draft: it is on the blog as soon as it is created."
         back={BACK}
       >
-        <Button type="submit" form={`${id}-form`} disabled={!valid || create.isPending}>
+        <Button type="submit" form={`${id}-form`} disabled={!valid || create.isPending || uploading}>
           {create.isPending && <Spinner data-icon="inline-start" />}
           Create article
         </Button>
@@ -80,7 +82,7 @@ export function ArticleNewPage() {
               title={form.title}
               note="The last part of the article's address in the blog."
             />
-            <ArticleFields form={form} errors={shown} onChange={setForm} isNew />
+            <ArticleFields form={form} errors={shown} onChange={setForm} isNew onUploadingChange={onBusyChange} />
           </form>
         </CardContent>
       </Card>

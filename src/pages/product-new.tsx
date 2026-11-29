@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { ChipInput } from '@/components/chip-input';
 import { HandleField } from '@/components/handle-field';
 import { HtmlField } from '@/components/html-field';
+import { ImageInput } from '@/components/image-input';
 import { PageHeader } from '@/components/page-header';
 import { SaveError } from '@/components/save-error';
 import { ErrorState } from '@/components/states';
@@ -21,6 +22,7 @@ import { useCollections } from '@/hooks/use-collections';
 import { useLeave } from '@/hooks/use-leave';
 import { useCreateProduct } from '@/hooks/use-products';
 import { useSummary } from '@/hooks/use-summary';
+import { useUploadsRunning } from '@/hooks/use-uploads';
 import { HANDLE_MAX } from '@/lib/handles';
 import { errorMessage } from '@/lib/http';
 import { currencyFractionDigits, minorUnitsToInput } from '@/lib/money';
@@ -82,7 +84,10 @@ function ProductNewForm({ currency }: { currency: string }) {
   const { leaving, leave } = useLeave();
   const [form, setForm] = useState<NewProductForm>(emptyProduct);
   const [nextKey, setNextKey] = useState(1);
+  // One key per image row, so a row's upload line and refusal stay with it when another row is removed
+  const [imageKeys, setImageKeys] = useState<number[]>([]);
   const [tried, setTried] = useState(false);
+  const { uploading, onBusyChange } = useUploadsRunning();
   const set = (changes: Partial<NewProductForm>) => setForm((current) => ({ ...current, ...changes }));
 
   const { body, errors } = buildNewProduct(form, digits);
@@ -99,7 +104,7 @@ function ProductNewForm({ currency }: { currency: string }) {
 
   function save() {
     setTried(true);
-    if (!body || create.isPending) return;
+    if (!body || create.isPending || uploading) return;
     create.mutate(body, {
       onSuccess: (product) => {
         toast.success(`Product "${product.title}" created.`);
@@ -120,7 +125,7 @@ function ProductNewForm({ currency }: { currency: string }) {
         description="A product with its variants. It is in the shop as soon as it is created."
         back={BACK}
       >
-        <Button type="submit" form={`${id}-form`} disabled={create.isPending}>
+        <Button type="submit" form={`${id}-form`} disabled={create.isPending || uploading}>
           {create.isPending && <Spinner data-icon="inline-start" />}
           Create product
         </Button>
@@ -337,6 +342,7 @@ function ProductNewForm({ currency }: { currency: string }) {
                   price: show(rowErrors.price, variant.price),
                   compareAt: show(rowErrors.compareAt, variant.compareAt),
                   stock: show(rowErrors.stock, variant.stock),
+                  image: show(rowErrors.image, variant.image),
                   values: rowErrors.values.map((message, at) => show(message, variant.values[at] ?? '')),
                 };
                 const problems = variantProblems(visible, names);
@@ -351,7 +357,7 @@ function ProductNewForm({ currency }: { currency: string }) {
                         variant="outline"
                         size="icon-sm"
                         aria-label={`Remove ${label}`}
-                        disabled={form.variants.length === 1}
+                        disabled={form.variants.length === 1 || uploading}
                         onClick={() => set({ variants: form.variants.filter((_, at) => at !== index) })}
                       >
                         <Trash2Icon aria-hidden="true" />
@@ -445,6 +451,21 @@ function ProductNewForm({ currency }: { currency: string }) {
                         <FieldLabel htmlFor={`${id}-available-${variant.key}`}>On sale</FieldLabel>
                       </Field>
                     </div>
+                    <Field>
+                      <FieldLabel htmlFor={`${id}-variant-image-${variant.key}`}>Image (optional)</FieldLabel>
+                      <ImageInput
+                        id={`${id}-variant-image-${variant.key}`}
+                        value={variant.image}
+                        onChange={(image) => setVariant(index, { image })}
+                        folder="products"
+                        label={`the image of ${label}`}
+                        maxLength={PRODUCT_LIMITS.image}
+                        placeholder="/images/serum-30ml.webp or https://..."
+                        invalid={Boolean(visible.image)}
+                        describedBy={describedBy}
+                        onBusyChange={onBusyChange}
+                      />
+                    </Field>
                     {problems.length > 0 && (
                       <ul id={`${id}-problems-${variant.key}`} role="alert" className="flex flex-col gap-0.5 text-sm text-destructive">
                         {problems.map((problem) => (
@@ -486,41 +507,51 @@ function ProductNewForm({ currency }: { currency: string }) {
             </CardTitle>
             <CardDescription>
               One address per image, the main image first: a path on the shop's own domain
-              (/images/serum.webp) or a full URL. Files cannot be uploaded yet, and the images cannot be
-              changed after the product is made. Each image gets the product title as its description.
+              (/images/serum.webp) or a full URL, or upload a JPEG, PNG, WebP, AVIF or GIF file. The images
+              cannot be changed after the product is made. Each image gets the product title as its description.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {form.images.length === 0 && <p className="text-sm text-muted-foreground">No images.</p>}
             {form.images.map((image, index) => (
-              <Field key={index} data-invalid={errors.images[index] ? true : undefined}>
+              <Field key={imageKeys[index] ?? `row-${index}`} data-invalid={errors.images[index] ? true : undefined}>
                 <FieldLabel htmlFor={`${id}-image-${index}`}>
                   Image {index + 1}
                   {index === 0 ? ' (main)' : ''}
                 </FieldLabel>
-                <div className="flex gap-2">
-                  <Input
-                    id={`${id}-image-${index}`}
-                    value={image}
-                    spellCheck={false}
-                    autoComplete="off"
-                    placeholder="/images/serum.webp or https://..."
-                    aria-invalid={errors.images[index] ? true : undefined}
-                    onChange={(event) =>
-                      set({ images: form.images.map((entry, at) => (at === index ? event.target.value : entry)) })
-                    }
-                  />
+                <ImageInput
+                  id={`${id}-image-${index}`}
+                  value={image}
+                  onChange={(value) =>
+                    setForm((current) => ({
+                      ...current,
+                      images: current.images.map((entry, at) => (at === index ? value : entry)),
+                    }))
+                  }
+                  folder="products"
+                  label={`image ${index + 1}`}
+                  maxLength={PRODUCT_LIMITS.image}
+                  placeholder="/images/serum.webp or https://..."
+                  invalid={Boolean(errors.images[index])}
+                  describedBy={errors.images[index] ? `${id}-image-error-${index}` : undefined}
+                  onBusyChange={onBusyChange}
+                >
                   <Button
                     type="button"
                     variant="outline"
                     size="icon"
                     aria-label={`Remove image ${index + 1}`}
-                    onClick={() => set({ images: form.images.filter((_, at) => at !== index) })}
+                    // Rows are numbered by place: removing one while an upload runs would move its answer
+                    disabled={uploading}
+                    onClick={() => {
+                      setForm((current) => ({ ...current, images: current.images.filter((_, at) => at !== index) }));
+                      setImageKeys((current) => current.filter((_, at) => at !== index));
+                    }}
                   >
                     <XIcon aria-hidden="true" />
                   </Button>
-                </div>
-                {errors.images[index] && <FieldError>{errors.images[index]}</FieldError>}
+                </ImageInput>
+                {errors.images[index] && <FieldError id={`${id}-image-error-${index}`}>{errors.images[index]}</FieldError>}
               </Field>
             ))}
             {errors.imageList && (
@@ -534,7 +565,11 @@ function ProductNewForm({ currency }: { currency: string }) {
                 variant="outline"
                 size="sm"
                 disabled={form.images.length >= MAX_IMAGES}
-                onClick={() => set({ images: [...form.images, ''] })}
+                onClick={() => {
+                  set({ images: [...form.images, ''] });
+                  setImageKeys((current) => [...current, nextKey]);
+                  setNextKey((current) => current + 1);
+                }}
               >
                 <PlusIcon data-icon="inline-start" />
                 Add an image

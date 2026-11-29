@@ -139,7 +139,7 @@ export function refreshSession(): Promise<boolean> {
 
 export interface RequestOptions<S extends z.ZodType | undefined = undefined> {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-  /** Sent as JSON */
+  /** Sent as JSON, or as `multipart/form-data` when it is a `FormData` (the browser sets the boundary) */
   body?: unknown;
   /** Checks the answer. Leave out for calls that answer nothing (204). */
   schema?: S;
@@ -164,7 +164,11 @@ export async function request(
 ): Promise<unknown> {
   const { method = 'GET', body, schema, raw = false, refreshOn401 = true, signal } = options;
   const init: RequestInit = { method, signal };
-  if (body !== undefined) {
+  if (body instanceof FormData) {
+    // No content-type header: fetch writes `multipart/form-data` with its boundary. A FormData can be
+    // sent twice, so the retry after a refresh works as for JSON.
+    init.body = body;
+  } else if (body !== undefined) {
     init.headers = { 'content-type': 'application/json' };
     init.body = JSON.stringify(body);
   }

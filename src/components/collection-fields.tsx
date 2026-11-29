@@ -1,6 +1,7 @@
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
+import { ImageInput } from '@/components/image-input';
 import { SearchBox } from '@/components/search-box';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
@@ -24,11 +25,14 @@ export function CollectionFields({
   errors,
   onChange,
   positionNote,
+  onUploadingChange,
 }: {
   form: CollectionForm;
   errors: CollectionErrors;
   onChange: (form: CollectionForm) => void;
   positionNote: string;
+  /** True while an image upload runs: the screen keeps its save button off until it ends */
+  onUploadingChange?: (busy: boolean) => void;
 }) {
   const id = useId();
   const set = (changes: Partial<CollectionForm>) => onChange({ ...form, ...changes });
@@ -64,20 +68,24 @@ export function CollectionFields({
       <div className="grid gap-5 md:grid-cols-3">
         <Field className="md:col-span-2" data-invalid={errors.image ? true : undefined}>
           <FieldLabel htmlFor={`${id}-image`}>Image</FieldLabel>
-          <Input
+          <ImageInput
             id={`${id}-image`}
             value={form.image}
+            onChange={(image) => set({ image })}
+            folder="collections"
+            label="the collection image"
             maxLength={COLLECTION_LIMITS.image}
-            spellCheck={false}
             placeholder="/images/skincare.webp or https://..."
-            aria-invalid={errors.image ? true : undefined}
-            onChange={(event) => set({ image: event.target.value })}
+            invalid={Boolean(errors.image)}
+            describedBy={`${id}-image-hint`}
+            onBusyChange={onUploadingChange}
           />
           {errors.image ? (
-            <FieldError>{errors.image}</FieldError>
+            <FieldError id={`${id}-image-hint`}>{errors.image}</FieldError>
           ) : (
-            <FieldDescription>
-              A path on the shop's own domain or a full URL. Empty for no image. Files cannot be uploaded yet.
+            <FieldDescription id={`${id}-image-hint`}>
+              A path on the shop's own domain or a full URL, or upload a JPEG, PNG, WebP, AVIF or GIF file.
+              Empty for no image.
             </FieldDescription>
           )}
         </Field>

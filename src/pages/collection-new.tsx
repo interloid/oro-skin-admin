@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Spinner } from '@/components/ui/spinner';
 import { useCollections, useCreateCollection } from '@/hooks/use-collections';
 import { useLeave } from '@/hooks/use-leave';
+import { useUploadsRunning } from '@/hooks/use-uploads';
 import { buildNewCollection, EMPTY_COLLECTION, type CollectionForm } from '@/lib/collections';
 import { checkHandle, HANDLE_MAX } from '@/lib/handles';
 import { errorMessage } from '@/lib/http';
@@ -21,6 +22,7 @@ export function CollectionNewPage() {
   const existing = useCollections();
   const create = useCreateCollection();
   const { leaving, leave } = useLeave();
+  const { uploading, onBusyChange } = useUploadsRunning();
   const [handle, setHandle] = useState('');
   const [form, setForm] = useState<CollectionForm>(EMPTY_COLLECTION);
   const [tried, setTried] = useState(false);
@@ -37,7 +39,7 @@ export function CollectionNewPage() {
 
   function save() {
     setTried(true);
-    if (!valid || create.isPending) return;
+    if (!valid || create.isPending || uploading) return;
     create.mutate(body, {
       onSuccess: (collection) => {
         toast.success(`Collection "${collection.title}" created.`);
@@ -55,7 +57,7 @@ export function CollectionNewPage() {
         description="A group of products with a page of its own in the shop. It is live as soon as it is created."
         back={BACK}
       >
-        <Button type="submit" form={`${id}-form`} disabled={!valid || create.isPending}>
+        <Button type="submit" form={`${id}-form`} disabled={!valid || create.isPending || uploading}>
           {create.isPending && <Spinner data-icon="inline-start" />}
           Create collection
         </Button>
@@ -90,6 +92,7 @@ export function CollectionNewPage() {
               form={form}
               errors={shown}
               onChange={setForm}
+              onUploadingChange={onBusyChange}
               positionNote="Lowest first in the shop's list. Empty = after every collection there is."
             />
           </CardContent>

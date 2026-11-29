@@ -43,6 +43,8 @@ export interface VariantForm {
   available: boolean;
   /** One text per option of the product, in the order of the options */
   values: string[];
+  /** A URL or a path; empty for none. Set when the variant is made only: the API cannot change it later. */
+  image: string;
 }
 
 export function emptyVariant(key: number, optionCount: number): VariantForm {
@@ -54,6 +56,7 @@ export function emptyVariant(key: number, optionCount: number): VariantForm {
     stock: '0',
     available: true,
     values: Array.from({ length: optionCount }, () => ''),
+    image: '',
   };
 }
 
@@ -101,6 +104,8 @@ export interface NewVariantBody {
   compareAtPrice?: number;
   inventory: number;
   available: boolean;
+  /** A URL or a path. Left out for none. */
+  image?: string;
 }
 
 /** `POST /admin/products` */
@@ -124,6 +129,7 @@ export interface VariantErrors {
   price?: string;
   compareAt?: string;
   stock?: string;
+  image?: string;
   /** One entry per option; undefined where the value is fine */
   values: (string | undefined)[];
   /** About the row as a whole: the same values as another variant */
@@ -132,7 +138,13 @@ export interface VariantErrors {
 
 export function variantHasErrors(errors: VariantErrors): boolean {
   return Boolean(
-    errors.sku || errors.price || errors.compareAt || errors.stock || errors.row || errors.values.some(Boolean),
+    errors.sku ||
+      errors.price ||
+      errors.compareAt ||
+      errors.stock ||
+      errors.image ||
+      errors.row ||
+      errors.values.some(Boolean),
   );
 }
 
@@ -146,6 +158,7 @@ export function variantProblems(errors: VariantErrors, optionNames: readonly str
   if (errors.price) problems.push(`Price: ${errors.price}`);
   if (errors.compareAt) problems.push(`Compare-at price: ${errors.compareAt}`);
   if (errors.stock) problems.push(`Stock: ${errors.stock}`);
+  if (errors.image) problems.push(`Image: ${errors.image}`);
   if (errors.row) problems.push(errors.row);
   return problems;
 }
@@ -180,6 +193,8 @@ export function buildVariant(
   if (compareAt && !compareAt.ok) errors.compareAt = compareAt.message;
   const stock = parseStock(form.stock);
   if (!stock.ok) errors.stock = stock.message;
+  const image = form.image.trim();
+  if (image.length > PRODUCT_LIMITS.image) errors.image = `Use at most ${PRODUCT_LIMITS.image} characters.`;
 
   if (variantHasErrors(errors) || !price.ok || !stock.ok || (compareAt && !compareAt.ok)) {
     return { body: null, errors };
@@ -187,6 +202,7 @@ export function buildVariant(
   const body: NewVariantBody = { sku, price: price.minorUnits, inventory: stock.units, available: form.available };
   if (optionCount > 0) body.options = values;
   if (compareAt) body.compareAtPrice = compareAt.minorUnits;
+  if (image) body.image = image;
   return { body, errors };
 }
 
@@ -324,7 +340,7 @@ export function isProductFormDirty(form: NewProductForm): boolean {
   const start = emptyProduct();
   const blankVariant = (variant: VariantForm) =>
     !variant.sku.trim() && !variant.price.trim() && !variant.compareAt.trim() && variant.stock.trim() === '0' &&
-    variant.available && variant.values.every((value) => !value.trim());
+    variant.available && variant.values.every((value) => !value.trim()) && !variant.image.trim();
   return (
     [form.handle, form.title, form.subtitle, form.vendor, form.type, form.descriptionHtml].some((text) => text.trim()) ||
     form.tags.length > 0 ||

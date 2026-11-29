@@ -292,3 +292,18 @@ export type AdminArticle = z.infer<typeof adminArticleSchema>;
 
 /** The answer of a delete: `{ ok: true }` */
 export const okSchema = z.looseObject({ ok: z.boolean() });
+
+/** `POST /admin/uploads`: the stored image. `url` is the value for an image field. */
+export const uploadSchema = z.looseObject({
+  url: z.string(),
+  /** Where the file is in the store, for `DELETE /admin/uploads?path=` */
+  path: z.string(),
+  /** Told by the API from the bytes of the file */
+  contentType: z.string(),
+  /** Bytes */
+  size: z.int(),
+  /** Pixels; left out when the file does not say */
+  width: z.int().optional(),
+  height: z.int().optional(),
+});
+export type Upload = z.infer<typeof uploadSchema>;
