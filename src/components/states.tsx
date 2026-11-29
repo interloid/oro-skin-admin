@@ -1,5 +1,6 @@
+import * as Sentry from '@sentry/react';
 import { CircleAlertIcon, RotateCwIcon, type LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useRouteError } from 'react-router';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -124,6 +125,11 @@ export function ScreenLoading({ full = false }: { full?: boolean }) {
  */
 export function ScreenError({ full = false }: { full?: boolean }) {
   const error = useRouteError();
+  // React Router keeps these errors to itself, so report them (a no-op while Sentry is off). An error React
+  // already reported through `onCaughtError` (main.tsx) is not sent twice.
+  useEffect(() => {
+    Sentry.captureException(error);
+  }, [error]);
   return (
     <div className={cn(full && 'mx-auto flex min-h-svh max-w-md items-center p-6')}>
       <Alert variant="destructive" className="w-full">
