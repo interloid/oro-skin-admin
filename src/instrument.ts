@@ -27,6 +27,8 @@ if (dsn) {
     // Names each trace after the route (`/orders/:orderId`), not the URL. Works with the router that
     // `App.tsx` makes through `Sentry.wrapCreateBrowserRouter`.
     integrations: [
+      // console.warn and console.error (including React's error hooks in main.tsx) go to Sentry Logs.
+      Sentry.consoleLoggingIntegration({ levels: ['warn', 'error'] }),
       Sentry.reactRouterBrowserTracingIntegration({
         useEffect,
         useLocation,
