@@ -22,6 +22,7 @@ import {
   pagedSchema,
   pageSummarySchema,
   siteSchema,
+  uploadSchema,
   type AdminArticle,
   type AdminCollection,
   type AdminProduct,
@@ -34,7 +35,9 @@ import {
   type Order,
   type Paged,
   type PageSummary,
+  type Upload,
 } from './schemas';
+import type { UploadFolder } from './uploads';
 
 /** `?page=&pageSize=` of the paged lists. The API's default page size is 25 and its largest is 100. */
 export interface PageQuery {
@@ -310,6 +313,18 @@ export const api = {
     /** Replaces the whole site object: this changes the live shop */
     replaceSite(site: JsonObject): Promise<JsonObject> {
       return request('/admin/site', { method: 'PUT', body: site, schema: siteSchema, raw: true });
+    },
+
+    /**
+     * Stores one image and answers its address. 400 for an empty file or a wrong folder, 413 for a file
+     * over the API's size limit, 415 for a file that is not a JPEG, PNG, WebP, AVIF or GIF (told from its
+     * bytes), 502 when the store failed. Nothing in the shop changes until the address is saved somewhere.
+     */
+    upload(file: Blob, fileName: string, folder: UploadFolder): Promise<Upload> {
+      const body = new FormData();
+      body.append('folder', folder);
+      body.append('file', file, fileName);
+      return request('/admin/uploads', { method: 'POST', body, schema: uploadSchema });
     },
 
     /** Every change made through the admin API, newest first */
