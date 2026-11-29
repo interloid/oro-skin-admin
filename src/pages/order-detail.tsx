@@ -259,7 +259,10 @@ function PaymentCard({ order }: { order: Order }) {
             ...(order.paymentStatus === 'none'
               ? []
               : [
-                  { label: 'Card', value: card ?? <None>Not known</None> },
+                  // A card shows once the money came in; before that there is none to show
+                  ...(card || order.paymentStatus === 'paid' || order.paymentStatus === 'refunded'
+                    ? [{ label: 'Card', value: card ?? <None>Not known</None> }]
+                    : []),
                   {
                     label: 'Paid',
                     value: order.paidAt ? formatDateTime(order.paidAt) : <None>Not paid</None>,
@@ -391,19 +394,21 @@ export function OrderDetailPage() {
         description={`Placed ${formatDateTime(order.createdAt)}`}
         back={BACK}
       >
-        <StatusBadge status={order.status} />
-        {isUnpaid(order.paymentStatus) && <PaymentBadge paymentStatus={order.paymentStatus} />}
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge status={order.status} />
+          {isUnpaid(order.paymentStatus) && <PaymentBadge paymentStatus={order.paymentStatus} />}
+        </div>
       </PageHeader>
       <div className="grid items-start gap-4 lg:grid-cols-3">
-        <div className="flex flex-col gap-4 lg:col-span-2">
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
           <Lines order={order} />
-          <div className="grid items-start gap-4 md:grid-cols-2">
+          <div className="grid items-start gap-4 md:grid-cols-2 [&>*]:min-w-0">
             <CustomerCard order={order} />
             <ShippingCard order={order} />
           </div>
           <OrderTimelineCard order={order} onDirtyChange={setNoteDirty} />
         </div>
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <OrderEditCard order={order} onDirtyChange={setEditDirty} />
           <Charges order={order} />
           <PaymentCard order={order} />
