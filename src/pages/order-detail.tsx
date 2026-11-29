@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router';
 import { DetailList, None } from '@/components/detail-list';
 import { PageHeader } from '@/components/page-header';
 import { EmptyState, ErrorState } from '@/components/states';
-import { StatusBadge } from '@/components/status-badge';
+import { PaymentBadge, StatusBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -26,6 +26,7 @@ import { useOrder } from '@/hooks/use-orders';
 import { formatDateTime, formatDay, formatMoney } from '@/lib/format';
 import { isApiError } from '@/lib/http';
 import { orderCustomerName } from '@/lib/orders';
+import { cardLabel, isUnpaid } from '@/lib/payment';
 import type { Order } from '@/lib/schemas';
 
 const BACK = { to: '/orders', label: 'Orders' };
@@ -232,6 +233,45 @@ function ShippingCard({ order }: { order: Order }) {
   );
 }
 
+const PAYMENT_NOTES: Record<string, string> = {
+  none: 'No payment was taken for this order: it was placed without card payments, or before them.',
+  awaiting: 'The card is not charged yet and the stock is held. If it is not paid in time, the order is cancelled by itself.',
+  paid: 'The payment came in.',
+  expired: 'Never paid. The order was cancelled and its stock went back on sale.',
+  refunded: 'The payment came in after the order had expired, so it was refunded in full.',
+};
+
+function PaymentCard({ order }: { order: Order }) {
+  const card = cardLabel(order.card);
+  const note = PAYMENT_NOTES[order.paymentStatus];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Payment</h2>
+        </CardTitle>
+        {note && <CardDescription>{note}</CardDescription>}
+      </CardHeader>
+      <CardContent>
+        <DetailList
+          items={[
+            { label: 'Payment', value: <PaymentBadge paymentStatus={order.paymentStatus} /> },
+            ...(order.paymentStatus === 'none'
+              ? []
+              : [
+                  { label: 'Card', value: card ?? <None>Not known</None> },
+                  {
+                    label: 'Paid',
+                    value: order.paidAt ? formatDateTime(order.paidAt) : <None>Not paid</None>,
+                  },
+                ]),
+          ]}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
 function TrackingCard({ order }: { order: Order }) {
   return (
     <Card>
@@ -352,6 +392,7 @@ export function OrderDetailPage() {
         back={BACK}
       >
         <StatusBadge status={order.status} />
+        {isUnpaid(order.paymentStatus) && <PaymentBadge paymentStatus={order.paymentStatus} />}
       </PageHeader>
       <div className="grid items-start gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-4 lg:col-span-2">
@@ -365,6 +406,7 @@ export function OrderDetailPage() {
         <div className="flex flex-col gap-4">
           <OrderEditCard order={order} onDirtyChange={setEditDirty} />
           <Charges order={order} />
+          <PaymentCard order={order} />
           <TrackingCard order={order} />
           <NotesCard order={order} />
         </div>

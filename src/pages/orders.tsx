@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 
 const ALL = 'all';
 const PAGE_SIZE = 25;
-const COLUMNS = ['Order', 'Date', 'Customer', 'Status', 'Total'];
+const COLUMNS = ['Order', 'Date', 'Customer', 'Status', 'Payment', 'Total'];
 
 /** The API searches, filters and pages. The search, the status and the page are in the address bar. */
 export function OrdersPage() {

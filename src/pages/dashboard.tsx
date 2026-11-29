@@ -19,9 +19,9 @@ function stats(summary: AdminSummary): { label: string; value: string; hint: str
     {
       label: 'Revenue',
       value: formatMoney(summary.revenue, summary.currency),
-      hint: `Orders in ${summary.currency}, cancelled ones left out`,
+      hint: `Orders in ${summary.currency}, cancelled and unpaid ones left out`,
     },
-    { label: 'Orders', value: formatNumber(summary.orders), hint: 'All orders ever placed' },
+    { label: 'Orders', value: formatNumber(summary.orders), hint: 'Every order placed, unpaid ones left out' },
     { label: 'Customers', value: formatNumber(summary.customers), hint: 'Customer profiles' },
     { label: 'Products', value: formatNumber(summary.products), hint: 'Products in the catalogue' },
     {
@@ -95,7 +95,7 @@ function RevenueByCurrency() {
         </CardTitle>
         <CardDescription>
           The shop has orders in {lines.length} currencies. They are not added together, and the
-          Revenue number above counts {summary.data?.currency} only. Cancelled orders are left out.
+          Revenue number above counts {summary.data?.currency} only. Cancelled and unpaid orders are left out.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -147,7 +147,7 @@ function LatestOrders() {
       </CardHeader>
       <CardContent>
         {orders.isPending ? (
-          <TableSkeleton columns={['Order', 'Date', 'Customer', 'Status', 'Total']} rows={5} />
+          <TableSkeleton columns={['Order', 'Date', 'Customer', 'Status', 'Payment', 'Total']} rows={5} />
         ) : orders.isError ? (
           <ErrorState
             title="Could not load the orders"

@@ -1,11 +1,11 @@
 import { Link } from 'react-router';
-import { StatusBadge } from '@/components/status-badge';
+import { PaymentBadge, StatusBadge } from '@/components/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { orderCustomerName } from '@/lib/orders';
 import type { Order } from '@/lib/schemas';
 
-/** A plain list of orders, used on the dashboard and on a customer's page. */
+/** A plain list of orders, used on the orders screen, the dashboard and a customer's page. */
 export function OrdersTable({ orders, caption }: { orders: Order[]; caption: string }) {
   return (
     <Table>
@@ -16,6 +16,7 @@ export function OrdersTable({ orders, caption }: { orders: Order[]; caption: str
           <TableHead>Date</TableHead>
           <TableHead>Customer</TableHead>
           <TableHead>Status</TableHead>
+          <TableHead>Payment</TableHead>
           <TableHead className="text-right">Total</TableHead>
         </TableRow>
       </TableHeader>
@@ -39,6 +40,9 @@ export function OrdersTable({ orders, caption }: { orders: Order[]; caption: str
             </TableCell>
             <TableCell>
               <StatusBadge status={order.status} />
+            </TableCell>
+            <TableCell>
+              <PaymentBadge paymentStatus={order.paymentStatus} />
             </TableCell>
             <TableCell className="text-right tabular-nums">
               {formatMoney(order.total, order.currency)}
