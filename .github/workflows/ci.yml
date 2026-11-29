@@ -12,15 +12,17 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main] # a green run here starts the development deploy (deploy.yml)
+  workflow_call: # deploy.yml runs these checks again before a production deploy
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  # Cancel superseded PR runs; never a main run.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # Cancel superseded PR runs; never a main or tag run, which a deploy is waiting
+  # on (when called, github.ref is the caller's ref).
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref_type != 'tag' }}
 
 jobs:
   checks:
