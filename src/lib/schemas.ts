@@ -113,6 +113,21 @@ export const shippingAddressSchema = z.looseObject({
 });
 
 /**
+ * One step of an order's timeline. `type` is read as text: the API may add types, and one this portal
+ * does not know is shown as a plain line. Known today: `placed`, `processing`, `in-transit`, `delivered`,
+ * `cancelled`, `tracking` (its `detail` is the tracking number) and `note` (written by an admin).
+ */
+export const orderEventSchema = z.looseObject({
+  id: z.int(),
+  type: z.string(),
+  title: z.string(),
+  detail: z.string().nullable(),
+  location: z.string().nullable(),
+  happenedAt: z.string(),
+});
+export type OrderEvent = z.infer<typeof orderEventSchema>;
+
+/**
  * The order's status is read as text so a status the API adds later does not break the table. The ones
  * known today, and the moves between them, are in `order-status.ts`.
  */
@@ -139,6 +154,13 @@ export const orderSchema = z.looseObject({
   trackingNumber: z.string().nullable(),
   estimatedDelivery: z.string().nullable(),
   deliveredAt: z.string().nullable(),
+  /**
+   * True for a cancelled order. The admin answers also say `status: 'cancelled'`, which is what the
+   * portal reads. An API from before the timeline sends neither this nor `events`.
+   */
+  cancelled: z.boolean().default(false),
+  /** The timeline, oldest first */
+  events: z.array(orderEventSchema).default([]),
 });
 export type Order = z.infer<typeof orderSchema>;
 

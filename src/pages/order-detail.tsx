@@ -20,6 +20,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { OrderEditCard } from '@/components/order-edit-card';
+import { OrderTimelineCard } from '@/components/order-timeline-card';
 import { UnsavedGuard } from '@/components/unsaved-guard';
 import { useOrder } from '@/hooks/use-orders';
 import { formatDateTime, formatDay, formatMoney } from '@/lib/format';
@@ -294,7 +295,9 @@ function NotesCard({ order }: { order: Order }) {
 export function OrderDetailPage() {
   const { orderId = '' } = useParams();
   const query = useOrder(orderId);
-  const [dirty, setDirty] = useState(false);
+  // One flag per form: each form clears only its own when it is saved or goes away
+  const [editDirty, setEditDirty] = useState(false);
+  const [noteDirty, setNoteDirty] = useState(false);
 
   if (query.isPending) {
     return (
@@ -342,7 +345,7 @@ export function OrderDetailPage() {
   const order = query.data;
   return (
     <>
-      <UnsavedGuard when={dirty} />
+      <UnsavedGuard when={editDirty || noteDirty} />
       <PageHeader
         title={`Order ${order.id}`}
         description={`Placed ${formatDateTime(order.createdAt)}`}
@@ -357,9 +360,10 @@ export function OrderDetailPage() {
             <CustomerCard order={order} />
             <ShippingCard order={order} />
           </div>
+          <OrderTimelineCard order={order} onDirtyChange={setNoteDirty} />
         </div>
         <div className="flex flex-col gap-4">
-          <OrderEditCard order={order} onDirtyChange={setDirty} />
+          <OrderEditCard order={order} onDirtyChange={setEditDirty} />
           <Charges order={order} />
           <TrackingCard order={order} />
           <NotesCard order={order} />

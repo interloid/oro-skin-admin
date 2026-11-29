@@ -26,6 +26,7 @@ export function auditTargetPath(targetType: string, targetId: string): string | 
 
 const ACTIONS: Record<string, string> = {
   'order.update': 'Order changed',
+  'order.event': 'Timeline note added',
   'product.update': 'Product changed',
   'variant.update': 'Variant changed',
   'page.update': 'Page saved',

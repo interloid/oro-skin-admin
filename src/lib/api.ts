@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { request } from './http';
 import type { JsonObject, PageJson } from './content';
+import type { NoteBody } from './order-events';
 import {
   adminProductSchema,
   adminSummarySchema,
@@ -149,6 +150,17 @@ export const api = {
       return request(`/admin/orders/${segment(id)}`, {
         method: 'PATCH',
         body: changes,
+        schema: orderSchema,
+      });
+    },
+    /**
+     * Adds a note to the order's timeline and answers the whole order. 400 for a time before the order
+     * was placed or in the future, and for an order that already has 200 events.
+     */
+    addOrderEvent(id: string, note: NoteBody): Promise<Order> {
+      return request(`/admin/orders/${segment(id)}/events`, {
+        method: 'POST',
+        body: note,
         schema: orderSchema,
       });
     },

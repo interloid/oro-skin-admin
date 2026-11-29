@@ -4,7 +4,7 @@ The admin portal of the Oroskin online shop: a browser app (front end only) for 
 It reads its data from the Oroskin API in `../oro-skin-api` and has no data of its own.
 
 This is the second version. It reads orders, customers, products, pages, the site settings, the accounts and the
-audit log, and it changes orders (status, tracking, delivery day), products (texts, tags, badges), variants
+audit log, and it changes orders (status, tracking, delivery day, notes on the timeline), products (texts, tags, badges), variants
 (price, stock, on sale), pages and the site settings. Every change goes through the API's admin endpoints and
 is written to the API's audit log.
 
@@ -68,6 +68,14 @@ public.
   - **Tracking number** (up to 64 characters, empty for none) and **expected delivery** (a day, empty for
     none) can change in any status.
   - Only the fields that differ are sent. A refusal (400, 409) shows the API's own sentence next to the form.
+  - **Timeline.** The order's `events`, oldest first, as the customer sees them on the order page and the
+    track-order page: a marker per type, the title, the detail (the tracking number of a tracking step),
+    the location and the local date and time (the exact moment with its time zone is in the tooltip). A
+    type the portal does not know shows as a plain line. A new status or tracking number writes its own
+    step: it comes back in the answer of the save and shows at once.
+  - **Add a note** (`POST /admin/orders/:id/events`): a title (up to 200 characters, with a counter near
+    the limit), a detail (up to 1000), a location (up to 200) and "happened at". The customer sees the
+    note, and the API has no route to change or remove one. See "Time typed by the admin".
 - **Customers.** Every customer with search in the browser. One customer (`GET /admin/customers/:id`): the
   profile, the rewards, the saved addresses (`.../addresses`) and every order of the account (`.../orders`).
   Read-only: the API has no route that changes a customer.
@@ -93,7 +101,8 @@ public.
   charge and tax). The API checks the required fields and its refusal is shown.
 - **Audit log.** Every change made through the admin API, 25 per page, newest first: when, who, the action,
   the target (a link to its screen) and each changed field as "before → after". The API writes long texts
-  and whole objects as "changed" only.
+  and whole objects as "changed" only. A note added to a timeline is "Timeline note added" (`order.event`),
+  linked to its order.
 - **Users.** Every sign-in account: email, name, role, active sessions, created.
 
 The sidebar starts open on a desktop and closed on a tablet (below 1024px); the menu button in the top bar
@@ -134,7 +143,8 @@ These come from the API and are not up for debate.
    `src/lib/format.ts` only. A calendar day (`YYYY-MM-DD`) is formatted in UTC so it never shows the day before.
 7. **API answers are checked with Zod** (`src/lib/schemas.ts`). The schemas are written by hand from the API's
    `openapi.generated.json` and its Zod schemas. Extra fields are allowed, so the API can grow without breaking
-   the portal. When the API changes a shape, change the schema here too.
+   the portal. When the API changes a shape, change the schema here too. A field the API added later has a
+   default (an order's `events` is `[]` and `cancelled` is false), so an older API still works.
 8. **Writes send only what changed.** A `PATCH` body holds the fields that differ and nothing else (the API
    refuses an empty body and unknown fields). The save button is off while nothing differs.
 9. **A page and the site settings go back whole and untouched.** `PUT` replaces the stored JSON, and the API
@@ -143,6 +153,10 @@ These come from the API and are not up for debate.
    these two answers as raw JSON instead of a Zod copy (`raw: true` in `src/lib/http.ts`).
 10. **The API decides.** The allowed status moves and the field limits are copied here only to offer the right
     choices and catch typing mistakes early. The API's answer is what counts and what is shown.
+11. **A cancelled order is `status: 'cancelled'`.** The admin answers carry the real status, and the badge,
+    the status menu and the list filter read only that. `cancelled: true` comes with it (the storefront's
+    answers need it, because they show such an order as `pending`); the portal does not decide anything
+    from it.
 
 ## Money typed by the admin
 
@@ -164,6 +178,28 @@ currency has (`12.345` is refused, never rounded), and an amount above 21,474,83
 The number of decimals follows the site's currency (2 for USD, 0 for JPY), which the portal reads from
 `GET /admin/summary`.
 
+## Time typed by the admin
+
+"Happened at" is a date and time in the admin's own time zone (a `datetime-local` field). The API wants
+ISO 8601 with `Z` or an offset, so `src/lib/order-events.ts` sends the same clock time with the zone's
+offset behind it. The text is never passed through `new Date(text)`.
+
+| Typed | Zone | Sent | The moment in UTC |
+| --- | --- | --- | --- |
+| (empty) | any | nothing: the API uses now | |
+| `2026-12-02 09:15` | UTC | `2026-12-02T09:15:00Z` | 09:15 on Dec 2 |
+| `2026-11-29 00:05` | India, +05:30 | `2026-11-29T00:05:00+05:30` | 18:35 on Nov 28 |
+| `2026-12-31 23:30` | New York, -05:00 | `2026-12-31T23:30:00-05:00` | 04:30 on Jan 1 |
+
+- The field starts empty and empty means now. The portal does not fill in the time of the moment the
+  screen was opened: that time would be stale, and cut to the minute it could land before a step saved
+  seconds earlier.
+- The offset is the one of the day typed, not of today (summer time).
+- Refused before anything is sent: a time before the order was placed, and a time in the future (checked
+  when the form is sent). The API checks both again and its sentence shows next to the form.
+- A date and time shown by the portal is in the viewer's time zone. On the timeline each one is a
+  `<time datetime>` element with the exact moment in its `title`.
+
 ## Layout
 
 ```
@@ -176,6 +212,7 @@ src/
     format.ts        money, dates, numbers for display
     money.ts         money and stock typed by the admin, to minor units and back
     order-status.ts  the order statuses and the allowed moves
+    order-events.ts  the timeline: sorting, the note form's checks, local date-time to ISO with its offset
     content.ts       editing a page or the site object without losing unknown keys; JSON parsing
     products.ts      price range, stock, thumbnail, labels, the HTML text preview
     audit.ts         audit values as text, the screen an entry links to
@@ -184,14 +221,17 @@ src/
     query-client.ts  TanStack Query defaults and query keys
   auth/              who is signed in, the admin-only rule (session.ts) and the route guard
   hooks/             one file per resource: its queries and its mutations; use-list-params.ts for list state
-  components/        layout, shared states, forms (order-edit-card, product-form, variants-table), pager,
-                     search-box, chip-input, json-field, unsaved-guard, save-error; ui/ is shadcn/ui
+  components/        layout, shared states, forms (order-edit-card, order-timeline-card, product-form,
+                     variants-table), pager, search-box, chip-input, json-field, unsaved-guard,
+                     save-error; ui/ is shadcn/ui
   pages/             one file per screen
 ```
 
 To add a call: add a typed function to `src/lib/api.ts`, then a query or a mutation in the resource's file in
 `src/hooks/`. A mutation puts the API's answer into the cache (`setQueryData`) and invalidates the lists that
-show the old row, the summary when a number may have moved, and the audit log.
+show the old row, the summary when a number may have moved, and the audit log. Both order writes answer the
+whole order with its timeline, and that answer replaces every cached copy of the order (`cacheOrder` in
+`src/hooks/use-orders.ts`), also one opened under another spelling of its id (`/orders/oro-1832`).
 
 ## Bundle
 
@@ -218,7 +258,9 @@ Not in this version, because the API has no admin endpoints for them yet:
 - **Articles**, and creating or deleting a page. Adding a section to a page (the portal does not know which
   section types and props the storefront accepts).
 - **Changing a customer**, and the customer's subscriptions, wishlist and payment methods.
-- A carrier for the tracking number (the API has no field for it), refunds, and order notes by the admin.
+- A carrier for the tracking number (the API has no field for it) and refunds.
+- Changing or removing a note on an order's timeline, and notes only the staff can see: every timeline
+  step is shown to the customer.
 - Newsletter subscribers and contact messages, which today are only counted on the dashboard.
 - Search or filters in the audit log.
 
@@ -236,5 +278,8 @@ Not in this version, because the API has no admin endpoints for them yet:
 - **The description preview is text only.** It does not show how the shop will format the HTML.
 - The customer list is still every customer in one answer, filtered in the browser: the API has no paged
   customer search.
-- Tests cover the pure code (money, status moves, page editing, the API client, the admin-only rule,
-  formatters). There are no component or browser tests in the repository.
+- **A note on the timeline is final.** The form says so, but there is no confirmation step and no undo.
+- "Happened at" is typed to the minute. A note for the very minute the order was placed can be refused as
+  "before the order was placed": pick the next minute.
+- Tests cover the pure code (money, status moves, the timeline's sorting, note checks and time conversion,
+  page editing, the API client, the admin-only rule, formatters). There are no component or browser tests in the repository.

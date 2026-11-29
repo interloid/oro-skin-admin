@@ -36,6 +36,20 @@ export function formatDateTime(iso: string, timeZone?: string): string {
   }).format(date);
 }
 
+/**
+ * The exact moment, for a `title`: "Thursday, November 26, 2026 at 5:56:59 PM UTC", with the name of the
+ * viewer's time zone unless one is given.
+ */
+export function formatExactDateTime(iso: string, timeZone?: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat(LOCALE, {
+    dateStyle: 'full',
+    timeStyle: 'long',
+    timeZone,
+  }).format(date);
+}
+
 /** A full ISO timestamp as "Nov 26, 2026", in the viewer's time zone unless one is given. */
 export function formatDate(iso: string, timeZone?: string): string {
   const date = new Date(iso);
