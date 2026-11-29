@@ -43,6 +43,9 @@ The dev server must run on port 5173 and you must open it as `http://localhost:5
 | `npm test` | Unit tests (Vitest), once |
 | `npm run test:watch` | Unit tests in watch mode |
 
+CI (`.github/workflows/ci.yml`) runs lint, the type check, the unit tests and the build on every pull request
+and every push to `main`, on the Node version in `.nvmrc`. All four must pass before a merge.
+
 ## Configuration
 
 | Variable | Default | Meaning |
