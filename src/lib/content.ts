@@ -103,6 +103,7 @@ export const PROTECTED_PAGES: readonly string[] = [
   'search',
   'blog',
   'article',
+  'checkout',
 ];
 export const PROTECTED_PAGE_PREFIX = 'account-';
 
@@ -113,7 +114,7 @@ export function isProtectedPage(slug: string): boolean {
 /** Why a page cannot be deleted, or null when it can. */
 export function pageDeleteBlock(slug: string): string | null {
   if (PROTECTED_PAGES.includes(slug)) {
-    return `The shop needs the page "${slug}" for one of its fixed addresses (the home page, a product, a collection, the cart, the search or the blog). Without it that address would show "not found" to every visitor. Change its content instead.`;
+    return `The shop needs the page "${slug}" for one of its fixed addresses (the home page, a product, a collection, the cart, the search, the blog or the checkout). Without it that address would show "not found" to every visitor. Change its content instead.`;
   }
   if (slug.startsWith(PROTECTED_PAGE_PREFIX)) {
     return `Pages whose slug starts with "${PROTECTED_PAGE_PREFIX}" belong to the account area and the track-order page of the shop. The API never deletes them. Change its content instead.`;

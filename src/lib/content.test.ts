@@ -218,7 +218,7 @@ describe('a new page', () => {
 });
 
 describe('pages that cannot be deleted', () => {
-  it.each(['home', 'product', 'collection', 'collections', 'cart', 'search', 'blog', 'article', 'account-orders', 'account-'])(
+  it.each(['home', 'product', 'collection', 'collections', 'cart', 'search', 'blog', 'article', 'checkout', 'account-orders', 'account-'])(
     'protects %s',
     (slug) => {
       expect(isProtectedPage(slug)).toBe(true);
