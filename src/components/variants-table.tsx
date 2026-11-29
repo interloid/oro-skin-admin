@@ -1,15 +1,20 @@
+import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDelete } from '@/components/delete-card';
+import { SaveError } from '@/components/save-error';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useUpdateVariant } from '@/hooks/use-products';
+import { useCreateVariant, useDeleteVariant, useUpdateVariant } from '@/hooks/use-products';
 import type { VariantChanges } from '@/lib/api';
 import { errorMessage, isApiError } from '@/lib/http';
 import { currencyFractionDigits, minorUnitsToInput, parseMoney, parseStock } from '@/lib/money';
+import { buildVariant, emptyVariant, type VariantForm } from '@/lib/product-create';
 import type { AdminProduct, Variant } from '@/lib/schemas';
 
 /**
@@ -28,7 +33,21 @@ export function VariantsTable({
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const [dirtyRows, setDirtyRows] = useState<ReadonlySet<number>>(new Set());
-  const anyDirty = dirtyRows.size > 0;
+  const [addDirty, setAddDirty] = useState(false);
+  const anyDirty = dirtyRows.size > 0 || addDirty;
+  const remove = useDeleteVariant(product.handle);
+  const [deleting, setDeleting] = useState<Variant | null>(null);
+  const only = product.variants.length === 1;
+
+  function removeVariant() {
+    if (!deleting) return;
+    remove.mutate(deleting.id, {
+      onSuccess: () => {
+        toast.success(`Variant "${deleting.title}" deleted.`);
+        setDeleting(null);
+      },
+    });
+  }
   useEffect(() => {
     onDirtyChange(anyDirty);
     return () => onDirtyChange(false);
@@ -47,6 +66,7 @@ export function VariantsTable({
   const digits = currencyFractionDigits(currency);
   const example = minorUnitsToInput(1250, digits);
   return (
+    <>
     <Card>
       <CardHeader>
         <CardTitle>
@@ -72,7 +92,7 @@ export function VariantsTable({
                 <TableHead>Stock</TableHead>
                 <TableHead>On sale</TableHead>
                 <TableHead>
-                  <span className="sr-only">Save</span>
+                  <span className="sr-only">Save and delete</span>
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -84,12 +104,227 @@ export function VariantsTable({
                   variant={variant}
                   digits={digits}
                   onDirtyChange={setRowDirty}
+                  onDelete={only ? undefined : setDeleting}
                 />
               ))}
             </TableBody>
           </Table>
         )}
+        {only && (
+          <p className="pt-3 text-sm text-muted-foreground">
+            This is the only variant, so it cannot be deleted: a product keeps at least one. To remove it,
+            delete the product.
+          </p>
+        )}
       </CardContent>
+      <ConfirmDelete
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleting(null);
+            remove.reset();
+          }
+        }}
+        title={`Delete the variant "${deleting?.title ?? ''}"?`}
+        description={`The variant with the SKU ${deleting?.sku ?? ''} is removed from the shop at once. An option value that no other variant uses goes with it. The API refuses while the variant is in an order or in a cart. This cannot be undone.`}
+        confirmLabel="Delete the variant"
+        cancelLabel="Keep the variant"
+        pending={remove.isPending}
+        error={remove.error}
+        onConfirm={removeVariant}
+      />
+    </Card>
+    <AddVariant product={product} currency={currency} digits={digits} onDirtyChange={setAddDirty} />
+    </>
+  );
+}
+
+/**
+ * A new variant of the product: its SKU, one value per option, the amounts and the stock. It goes to
+ * the end of the list. A product without options has one variant only, and the card says so instead of
+ * offering a form the API would refuse.
+ */
+function AddVariant({
+  product,
+  currency,
+  digits,
+  onDirtyChange,
+}: {
+  product: AdminProduct;
+  currency: string;
+  digits: number;
+  onDirtyChange: (dirty: boolean) => void;
+}) {
+  const id = useId();
+  const create = useCreateVariant(product.handle);
+  const count = product.options.length;
+  const [form, setForm] = useState<VariantForm>(() => emptyVariant(0, count));
+  const [tried, setTried] = useState(false);
+  const set = (changes: Partial<VariantForm>) => setForm((current) => ({ ...current, ...changes }));
+
+  const start = emptyVariant(0, count);
+  const dirty =
+    form.sku.trim() !== '' || form.price.trim() !== '' || form.compareAt.trim() !== '' ||
+    form.stock.trim() !== start.stock || !form.available || form.values.some((value) => value.trim() !== '');
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
+
+  const { body, errors } = buildVariant(form, count, digits);
+  // The same values as a variant the product already has: the API would answer 409
+  const values = form.values.map((value) => value.trim());
+  const twin =
+    count > 0 && values.every(Boolean)
+      ? product.variants.find((variant) => JSON.stringify(variant.options) === JSON.stringify(values))
+      : undefined;
+  const show = (message: string | undefined, text: string) => (message && (tried || text.trim()) ? message : undefined);
+
+  function save() {
+    setTried(true);
+    if (!body || twin || create.isPending) return;
+    create.mutate(body, {
+      onSuccess: () => {
+        toast.success(`Variant ${body.sku} added.`);
+        setForm(emptyVariant(0, count));
+        setTried(false);
+      },
+      onError: (error) => toast.error(errorMessage(error)),
+    });
+  }
+
+  if (count === 0) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>Add a variant</h2>
+          </CardTitle>
+          <CardDescription>
+            This product has no options (such as Size or Shade), so it has exactly one variant. Options
+            are set when a product is created and cannot be added later: the API has no route for it.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
+
+  const fields: { key: 'sku' | 'price' | 'compareAt' | 'stock'; label: string; error?: string; numeric?: boolean }[] = [
+    { key: 'price', label: `Price (${currency})`, error: show(errors.price, form.price), numeric: true },
+    { key: 'compareAt', label: 'Compare-at price', error: show(errors.compareAt, form.compareAt), numeric: true },
+    { key: 'stock', label: 'Stock', error: show(errors.stock, form.stock), numeric: true },
+  ];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Add a variant</h2>
+        </CardTitle>
+        <CardDescription>
+          One value for each option of the product. A value the option does not list yet is added to it,
+          so the shop offers it. The SKU must be new in the whole catalogue.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          id={`${id}-form`}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          <FieldGroup>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              <Field data-invalid={show(errors.sku, form.sku) ? true : undefined}>
+                <FieldLabel htmlFor={`${id}-sku`}>SKU</FieldLabel>
+                <Input
+                  id={`${id}-sku`}
+                  value={form.sku}
+                  maxLength={100}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="font-mono"
+                  aria-invalid={show(errors.sku, form.sku) ? true : undefined}
+                  onChange={(event) => set({ sku: event.target.value })}
+                />
+                {show(errors.sku, form.sku) && <FieldError>{errors.sku}</FieldError>}
+              </Field>
+              {product.options.map((option, index) => {
+                const error = show(errors.values[index], form.values[index] ?? '');
+                return (
+                  <Field key={option.name} data-invalid={error ? true : undefined}>
+                    <FieldLabel htmlFor={`${id}-value-${index}`}>{option.name}</FieldLabel>
+                    <Input
+                      id={`${id}-value-${index}`}
+                      value={form.values[index] ?? ''}
+                      maxLength={100}
+                      list={`${id}-values-${index}`}
+                      autoComplete="off"
+                      aria-invalid={error ? true : undefined}
+                      onChange={(event) =>
+                        set({ values: form.values.map((value, at) => (at === index ? event.target.value : value)) })
+                      }
+                    />
+                    <datalist id={`${id}-values-${index}`}>
+                      {option.values.map((value) => (
+                        <option key={value} value={value} />
+                      ))}
+                    </datalist>
+                    {error && <FieldError>{error}</FieldError>}
+                  </Field>
+                );
+              })}
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {fields.map((field) => (
+                <Field key={field.key} data-invalid={field.error ? true : undefined}>
+                  <FieldLabel htmlFor={`${id}-${field.key}`}>{field.label}</FieldLabel>
+                  <Input
+                    id={`${id}-${field.key}`}
+                    value={form[field.key]}
+                    inputMode={field.key === 'stock' ? 'numeric' : 'decimal'}
+                    autoComplete="off"
+                    placeholder={field.key === 'compareAt' ? 'None' : undefined}
+                    className="tabular-nums"
+                    aria-invalid={field.error ? true : undefined}
+                    onChange={(event) => set({ [field.key]: event.target.value })}
+                  />
+                  {field.error && <FieldError>{field.error}</FieldError>}
+                </Field>
+              ))}
+              <Field orientation="horizontal" className="items-center sm:pt-6">
+                <Switch id={`${id}-available`} checked={form.available} onCheckedChange={(available) => set({ available })} />
+                <FieldLabel htmlFor={`${id}-available`}>On sale</FieldLabel>
+              </Field>
+            </div>
+            {twin && (
+              <p role="alert" className="text-sm text-destructive">
+                The variant "{twin.title}" has these values already. Change a value.
+              </p>
+            )}
+            <SaveError title="The variant was not added" error={create.error} />
+          </FieldGroup>
+        </form>
+      </CardContent>
+      <CardFooter className="gap-2">
+        <Button type="submit" form={`${id}-form`} disabled={!dirty || Boolean(twin) || create.isPending}>
+          {create.isPending ? <Spinner data-icon="inline-start" /> : <PlusIcon data-icon="inline-start" />}
+          Add variant
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!dirty || create.isPending}
+          onClick={() => {
+            setForm(emptyVariant(0, count));
+            setTried(false);
+            create.reset();
+          }}
+        >
+          Clear
+        </Button>
+      </CardFooter>
     </Card>
   );
 }
@@ -99,6 +334,8 @@ type RowProps = {
   variant: Variant;
   digits: number;
   onDirtyChange: (variantId: number, dirty: boolean) => void;
+  /** Left out for the only variant of a product, which cannot be deleted */
+  onDelete?: (variant: Variant) => void;
 };
 
 /** Remounts the row after a save, so its fields start again from the answer. */
@@ -107,7 +344,7 @@ function VariantRowSlot(props: RowProps) {
   return <VariantRow key={version} {...props} onSaved={() => setVersion((current) => current + 1)} />;
 }
 
-function VariantRow({ handle, variant, digits, onDirtyChange, onSaved }: RowProps & { onSaved: () => void }) {
+function VariantRow({ handle, variant, digits, onDirtyChange, onDelete, onSaved }: RowProps & { onSaved: () => void }) {
   const id = useId();
   const update = useUpdateVariant(handle, variant.id);
   const start = {
@@ -243,6 +480,17 @@ function VariantRow({ handle, variant, digits, onDirtyChange, onSaved }: RowProp
             <Button size="sm" variant="outline" disabled={!touched || update.isPending} onClick={undo}>
               Undo
             </Button>
+            {onDelete && (
+              <Button
+                size="icon-sm"
+                variant="outline"
+                aria-label={`Delete the variant ${name}`}
+                disabled={update.isPending}
+                onClick={() => onDelete(variant)}
+              >
+                <Trash2Icon aria-hidden="true" />
+              </Button>
+            )}
           </div>
         </TableCell>
       </TableRow>

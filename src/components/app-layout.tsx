@@ -1,8 +1,10 @@
 import {
   FileTextIcon,
   HistoryIcon,
+  LayersIcon,
   LayoutDashboardIcon,
   LogOutIcon,
+  NewspaperIcon,
   PackageIcon,
   SettingsIcon,
   ShoppingBagIcon,
@@ -39,6 +41,8 @@ interface NavItem {
   label: string;
   icon: LucideIcon;
   end: boolean;
+  /** Another path that belongs to this entry: its "new" screen */
+  also?: string;
 }
 
 const NAV: { label: string; items: NavItem[] }[] = [
@@ -48,13 +52,15 @@ const NAV: { label: string; items: NavItem[] }[] = [
       { to: '/', label: 'Dashboard', icon: LayoutDashboardIcon, end: true },
       { to: '/orders', label: 'Orders', icon: ShoppingBagIcon, end: false },
       { to: '/customers', label: 'Customers', icon: UsersIcon, end: false },
-      { to: '/products', label: 'Products', icon: PackageIcon, end: false },
+      { to: '/products', label: 'Products', icon: PackageIcon, end: false, also: '/new-product' },
+      { to: '/collections', label: 'Collections', icon: LayersIcon, end: false, also: '/new-collection' },
     ],
   },
   {
     label: 'Content',
     items: [
-      { to: '/content/pages', label: 'Pages', icon: FileTextIcon, end: false },
+      { to: '/content/pages', label: 'Pages', icon: FileTextIcon, end: false, also: '/content/new-page' },
+      { to: '/articles', label: 'Articles', icon: NewspaperIcon, end: false, also: '/new-article' },
       { to: '/content/site', label: 'Site settings', icon: SettingsIcon, end: false },
     ],
   },
@@ -67,7 +73,8 @@ const NAV: { label: string; items: NavItem[] }[] = [
   },
 ];
 
-function isActive(pathname: string, to: string, end: boolean): boolean {
+function isActive(pathname: string, { to, end, also }: NavItem): boolean {
+  if (also && pathname === also) return true;
   return end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
 }
 
@@ -83,7 +90,7 @@ function Navigation() {
             <SidebarMenu>
               {group.items.map((item) => (
                 <SidebarMenuItem key={item.to}>
-                  <SidebarMenuButton asChild isActive={isActive(pathname, item.to, item.end)}>
+                  <SidebarMenuButton asChild isActive={isActive(pathname, item)}>
                     <NavLink to={item.to} end={item.end} onClick={() => setOpenMobile(false)}>
                       <item.icon aria-hidden="true" />
                       <span>{item.label}</span>

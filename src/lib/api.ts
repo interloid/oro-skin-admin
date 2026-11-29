@@ -1,8 +1,13 @@
 import { z } from 'zod';
 import { request } from './http';
+import type { ArticleChanges, NewArticleBody } from './articles';
+import type { CollectionChanges, NewCollectionBody } from './collections';
 import type { JsonObject, PageJson } from './content';
+import type { NewProductBody, NewVariantBody } from './product-create';
 import type { NoteBody } from './order-events';
 import {
+  adminArticleSchema,
+  adminCollectionSchema,
   adminProductSchema,
   adminSummarySchema,
   adminUserSchema,
@@ -11,11 +16,14 @@ import {
   authUserSchema,
   customerAddressSchema,
   customerSchema,
+  okSchema,
   orderSchema,
   pageContentSchema,
   pagedSchema,
   pageSummarySchema,
   siteSchema,
+  type AdminArticle,
+  type AdminCollection,
   type AdminProduct,
   type AdminSummary,
   type AdminUser,
@@ -190,6 +198,77 @@ export const api = {
         schema: adminProductSchema,
       });
     },
+    /** Makes a product with its variants. 409 for a handle or a SKU that exists. */
+    createProduct(body: NewProductBody): Promise<AdminProduct> {
+      return request('/admin/products', { method: 'POST', body, schema: adminProductSchema });
+    },
+    /** 409 while the product is in an order, a cart or a subscription: the message says which. */
+    async deleteProduct(handle: string): Promise<void> {
+      await request(`/admin/products/${segment(handle)}`, { method: 'DELETE', schema: okSchema });
+    },
+    /** Answers the whole product. 400 for a product without options; 409 for a SKU or a combination that exists. */
+    createVariant(handle: string, body: NewVariantBody): Promise<AdminProduct> {
+      return request(`/admin/products/${segment(handle)}/variants`, {
+        method: 'POST',
+        body,
+        schema: adminProductSchema,
+      });
+    },
+    /** Answers the whole product. 409 for the only variant, or one that is in an order or a cart. */
+    deleteVariant(handle: string, variantId: number): Promise<AdminProduct> {
+      return request(`/admin/products/${segment(handle)}/variants/${variantId}`, {
+        method: 'DELETE',
+        schema: adminProductSchema,
+      });
+    },
+
+    /** Every collection, in the storefront's order, each with its product handles */
+    collections(signal?: AbortSignal): Promise<AdminCollection[]> {
+      return request('/admin/collections', { schema: z.array(adminCollectionSchema), signal });
+    },
+    collection(handle: string, signal?: AbortSignal): Promise<AdminCollection> {
+      return request(`/admin/collections/${segment(handle)}`, { schema: adminCollectionSchema, signal });
+    },
+    /** 409 for a handle that exists; 400 for a product handle that is no product */
+    createCollection(body: NewCollectionBody): Promise<AdminCollection> {
+      return request('/admin/collections', { method: 'POST', body, schema: adminCollectionSchema });
+    },
+    /** `productHandles` is the whole list in its new order */
+    updateCollection(handle: string, changes: CollectionChanges): Promise<AdminCollection> {
+      return request(`/admin/collections/${segment(handle)}`, {
+        method: 'PATCH',
+        body: changes,
+        schema: adminCollectionSchema,
+      });
+    },
+    /** 409 for `all`, and while the site settings or a page point at it: the message names the places. */
+    async deleteCollection(handle: string): Promise<void> {
+      await request(`/admin/collections/${segment(handle)}`, { method: 'DELETE', schema: okSchema });
+    },
+
+    /** Articles, newest first, one page. `q` looks in the title, handle, author, excerpt and whole tags. */
+    articles(query: PageQuery & { q?: string }, signal?: AbortSignal): Promise<Paged<AdminArticle>> {
+      return request(`/admin/articles${queryString({ ...query })}`, {
+        schema: pagedSchema(adminArticleSchema),
+        signal,
+      });
+    },
+    article(handle: string, signal?: AbortSignal): Promise<AdminArticle> {
+      return request(`/admin/articles/${segment(handle)}`, { schema: adminArticleSchema, signal });
+    },
+    createArticle(body: NewArticleBody): Promise<AdminArticle> {
+      return request('/admin/articles', { method: 'POST', body, schema: adminArticleSchema });
+    },
+    updateArticle(handle: string, changes: ArticleChanges): Promise<AdminArticle> {
+      return request(`/admin/articles/${segment(handle)}`, {
+        method: 'PATCH',
+        body: changes,
+        schema: adminArticleSchema,
+      });
+    },
+    async deleteArticle(handle: string): Promise<void> {
+      await request(`/admin/articles/${segment(handle)}`, { method: 'DELETE', schema: okSchema });
+    },
 
     pages(signal?: AbortSignal): Promise<PageSummary[]> {
       return request('/admin/pages', { schema: z.array(pageSummarySchema), signal });
@@ -210,6 +289,19 @@ export const api = {
         schema: pageContentSchema,
         raw: true,
       }) as Promise<PageJson>;
+    },
+    /** Makes a page from the whole body; its `slug` is the new page's slug. 409 when that page exists. */
+    createPage(page: PageJson): Promise<PageJson> {
+      return request('/admin/pages', {
+        method: 'POST',
+        body: page,
+        schema: pageContentSchema,
+        raw: true,
+      }) as Promise<PageJson>;
+    },
+    /** 409 for a page the storefront's fixed routes need */
+    async deletePage(slug: string): Promise<void> {
+      await request(`/admin/pages/${segment(slug)}`, { method: 'DELETE', schema: okSchema });
     },
     /** The stored site settings, as they arrived (`raw`) */
     site(signal?: AbortSignal): Promise<JsonObject> {

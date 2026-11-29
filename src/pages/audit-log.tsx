@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuditLog } from '@/hooks/use-audit';
 import { useListParams } from '@/hooks/use-list-params';
-import { auditActionLabel, auditTargetPath, auditValue } from '@/lib/audit';
+import { auditActionLabel, auditTargetLabel, auditTargetPath, auditValue } from '@/lib/audit';
 import { formatDateTime } from '@/lib/format';
 import type { AuditEntry } from '@/lib/schemas';
 import { cn } from '@/lib/utils';
@@ -16,10 +16,10 @@ const PAGE_SIZE = 25;
 const COLUMNS = ['When', 'Who', 'Action', 'Target', 'Changes'];
 
 function Target({ entry }: { entry: AuditEntry }) {
-  const path = auditTargetPath(entry.targetType, entry.targetId);
+  const path = auditTargetPath(entry.targetType, entry.targetId, entry.action);
   return (
     <>
-      <div className="text-xs text-muted-foreground">{entry.targetType}</div>
+      <div className="text-xs text-muted-foreground">{auditTargetLabel(entry.targetType)}</div>
       {path ? (
         <Link to={path} className="font-medium break-all underline-offset-4 hover:underline">
           {entry.targetId}
@@ -73,7 +73,7 @@ export function AuditLogPage() {
         <EmptyState
           icon={HistoryIcon}
           title="No changes yet"
-          description="A line appears here each time an order, a product, a page or the site settings is changed."
+          description="A line appears here each time an order, a product, a collection, an article, a page or the site settings is created, changed or deleted."
         />
       ) : (
         <>

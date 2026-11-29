@@ -1,6 +1,8 @@
 import { SearchXIcon } from 'lucide-react';
 import { useCallback, useState } from 'react';
+import { toast } from 'sonner';
 import { Link, useParams } from 'react-router';
+import { DeleteCard } from '@/components/delete-card';
 import { DetailList, None } from '@/components/detail-list';
 import { PageHeader } from '@/components/page-header';
 import { ProductForm } from '@/components/product-form';
@@ -11,7 +13,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { VariantsTable } from '@/components/variants-table';
-import { useProduct } from '@/hooks/use-products';
+import { useLeave } from '@/hooks/use-leave';
+import { useDeleteProduct, useProduct } from '@/hooks/use-products';
 import { useSummary } from '@/hooks/use-summary';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { isApiError } from '@/lib/http';
@@ -53,7 +56,22 @@ function Facts({ product }: { product: AdminProduct }) {
             },
             {
               label: 'Collections',
-              value: product.collections.length > 0 ? product.collections.join(', ') : <None />,
+              value:
+                product.collections.length > 0 ? (
+                  <span className="flex flex-wrap gap-x-2">
+                    {product.collections.map((collection) => (
+                      <Link
+                        key={collection}
+                        to={`/collections/${encodeURIComponent(collection)}`}
+                        className="underline underline-offset-4"
+                      >
+                        {collection}
+                      </Link>
+                    ))}
+                  </span>
+                ) : (
+                  <None>None: only its own link, the search and the recommendations lead to it</None>
+                ),
             },
             { label: 'Images', value: formatNumber(product.images.length) },
             {
@@ -64,8 +82,9 @@ function Facts({ product }: { product: AdminProduct }) {
           ]}
         />
         <p className="text-xs text-muted-foreground">
-          The handle, options, images, collections and rating cannot be changed here: the API has no
-          route for them yet. "Details saved" does not move when only a variant changes.
+          The handle, the option names, the images and the rating cannot be changed after a product is
+          made: the API has no route for them yet. Collections are changed on the collection's own
+          screen. "Details saved" does not move when only a variant changes.
         </p>
       </CardContent>
     </Card>
@@ -80,6 +99,8 @@ export function ProductDetailPage() {
   const [variantsDirty, setVariantsDirty] = useState(false);
   const onFormDirty = useCallback((dirty: boolean) => setFormDirty(dirty), []);
   const onVariantsDirty = useCallback((dirty: boolean) => setVariantsDirty(dirty), []);
+  const remove = useDeleteProduct(handle);
+  const { leaving, leave } = useLeave();
 
   if (query.isError && isApiError(query.error) && query.error.status === 404) {
     return (
@@ -138,7 +159,7 @@ export function ProductDetailPage() {
   const product = query.data;
   return (
     <>
-      <UnsavedGuard when={formDirty || variantsDirty} />
+      <UnsavedGuard when={(formDirty || variantsDirty) && !leaving} />
       <PageHeader title={product.title} description={product.subtitle || undefined} back={BACK}>
         {product.available ? (
           <Badge variant="secondary">On sale</Badge>
@@ -153,6 +174,30 @@ export function ProductDetailPage() {
         <Facts product={product} />
       </div>
       <VariantsTable product={product} currency={summary.data.currency} onDirtyChange={onVariantsDirty} />
+      <DeleteCard
+        what="product"
+        name={product.title}
+        description={
+          <>
+            Removes the product with its variants, its places in collections and its entries on wishlists.
+            The API refuses while the product is in an order (cancelled ones too), in a cart or in a
+            subscription, and says which. To stop selling such a product, turn "On sale" off on its
+            variants instead: there is no archive yet.
+          </>
+        }
+        consequence={`The product "${product.handle}" and its ${product.variants.length} ${product.variants.length === 1 ? 'variant are' : 'variants are'} removed from the shop at once. This cannot be undone.`}
+        pending={remove.isPending}
+        error={remove.error}
+        onDelete={() =>
+          remove.mutate(undefined, {
+            onSuccess: () => {
+              toast.success(`Product "${product.title}" deleted.`);
+              leave('/products');
+            },
+          })
+        }
+        onReset={() => remove.reset()}
+      />
     </>
   );
 }

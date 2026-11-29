@@ -25,6 +25,14 @@ const CustomersPage = screen(() => import('@/pages/customers'), 'CustomersPage')
 const CustomerDetailPage = screen(() => import('@/pages/customer-detail'), 'CustomerDetailPage');
 const ProductsPage = screen(() => import('@/pages/products'), 'ProductsPage');
 const ProductDetailPage = screen(() => import('@/pages/product-detail'), 'ProductDetailPage');
+const ProductNewPage = screen(() => import('@/pages/product-new'), 'ProductNewPage');
+const CollectionsPage = screen(() => import('@/pages/collections'), 'CollectionsPage');
+const CollectionDetailPage = screen(() => import('@/pages/collection-detail'), 'CollectionDetailPage');
+const CollectionNewPage = screen(() => import('@/pages/collection-new'), 'CollectionNewPage');
+const ArticlesPage = screen(() => import('@/pages/articles'), 'ArticlesPage');
+const ArticleDetailPage = screen(() => import('@/pages/article-detail'), 'ArticleDetailPage');
+const ArticleNewPage = screen(() => import('@/pages/article-new'), 'ArticleNewPage');
+const PageNewPage = screen(() => import('@/pages/page-new'), 'PageNewPage');
 const ContentPagesPage = screen(() => import('@/pages/content-pages'), 'ContentPagesPage');
 const PageEditorPage = screen(() => import('@/pages/page-editor'), 'PageEditorPage');
 const SiteSettingsPage = screen(() => import('@/pages/site-settings'), 'SiteSettingsPage');
@@ -67,6 +75,16 @@ const router = createBrowserRouter([
               },
               { path: 'products', element: <ProductsPage /> },
               { path: 'products/:handle', element: <ProductDetailPage /> },
+              // The "new" screens are not under their list (`products/new`): `new` is a handle a
+              // product, a collection, an article or a page may have.
+              { path: 'new-product', element: <ProductNewPage /> },
+              { path: 'collections', element: <CollectionsPage /> },
+              { path: 'collections/:handle', element: <CollectionDetailPage /> },
+              { path: 'new-collection', element: <CollectionNewPage /> },
+              { path: 'articles', element: <ArticlesPage /> },
+              { path: 'articles/:handle', element: <ArticleDetailPage /> },
+              { path: 'new-article', element: <ArticleNewPage /> },
+              { path: 'content/new-page', element: <PageNewPage /> },
               { path: 'content/pages', element: <ContentPagesPage /> },
               { path: 'content/pages/:slug', element: <PageEditorPage /> },
               { path: 'content/site', element: <SiteSettingsPage /> },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { queryString } from './api';
-import { auditTargetPath, auditValue } from './audit';
+import { auditActionLabel, auditTargetLabel, auditTargetPath, auditValue } from './audit';
 import { pageCount, readPage } from './paging';
 import { cleanLabels, priceRange, thumbnailUrl, totalStock } from './products';
 import type { AdminProduct, Variant } from './schemas';
@@ -108,5 +108,34 @@ describe('audit helpers', () => {
     expect(auditTargetPath('page', 'home')).toBe('/content/pages/home');
     expect(auditTargetPath('site', 'site')).toBe('/content/site');
     expect(auditTargetPath('coupon', 'x')).toBeNull();
+  });
+
+  it('links a collection and an article to their screens', () => {
+    expect(auditTargetPath('collection', 'gift-sets', 'collection.update')).toBe('/collections/gift-sets');
+    expect(auditTargetPath('article', 'morning-ritual', 'article.create')).toBe('/articles/morning-ritual');
+    expect(auditTargetPath('page', 'about', 'page.create')).toBe('/content/pages/about');
+    expect(auditTargetPath('product', 'skin-tint', 'product.create')).toBe('/products/skin-tint');
+  });
+
+  it('does not link to something that was deleted, except a variant, whose product is still there', () => {
+    for (const type of ['product', 'collection', 'article', 'page']) {
+      expect(auditTargetPath(type, 'x', `${type}.delete`)).toBeNull();
+    }
+    expect(auditTargetPath('variant', 'skin-tint/12', 'variant.delete')).toBe('/products/skin-tint');
+    expect(auditTargetPath('variant', 'skin-tint/12', 'variant.create')).toBe('/products/skin-tint');
+  });
+
+  it('names every action and target type the API writes', () => {
+    const actions = [
+      'order.update', 'order.event', 'product.create', 'product.update', 'product.delete', 'variant.create',
+      'variant.update', 'variant.delete', 'collection.create', 'collection.update', 'collection.delete',
+      'article.create', 'article.update', 'article.delete', 'page.create', 'page.update', 'page.delete', 'site.update',
+    ];
+    for (const action of actions) expect(auditActionLabel(action), action).not.toBe(action);
+    for (const type of ['order', 'product', 'variant', 'collection', 'article', 'page', 'site']) {
+      expect(auditTargetLabel(type), type).not.toBe(type);
+    }
+    expect(auditActionLabel('refund.create')).toBe('refund.create');
+    expect(auditTargetLabel('refund')).toBe('refund');
   });
 });

@@ -88,3 +88,80 @@ export function formatJson(value: unknown): string {
 export function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
+
+/**
+ * The pages the storefront's fixed routes read by name. The API refuses to delete them (409), and every
+ * slug that starts with `account-` as well. A copy of `PROTECTED_PAGES` in the API, used only to explain
+ * the refusal before it happens.
+ */
+export const PROTECTED_PAGES: readonly string[] = [
+  'home',
+  'product',
+  'collection',
+  'collections',
+  'cart',
+  'search',
+  'blog',
+  'article',
+];
+export const PROTECTED_PAGE_PREFIX = 'account-';
+
+export function isProtectedPage(slug: string): boolean {
+  return PROTECTED_PAGES.includes(slug) || slug.startsWith(PROTECTED_PAGE_PREFIX);
+}
+
+/** Why a page cannot be deleted, or null when it can. */
+export function pageDeleteBlock(slug: string): string | null {
+  if (PROTECTED_PAGES.includes(slug)) {
+    return `The shop needs the page "${slug}" for one of its fixed addresses (the home page, a product, a collection, the cart, the search or the blog). Without it that address would show "not found" to every visitor. Change its content instead.`;
+  }
+  if (slug.startsWith(PROTECTED_PAGE_PREFIX)) {
+    return `Pages whose slug starts with "${PROTECTED_PAGE_PREFIX}" belong to the account area and the track-order page of the shop. The API never deletes them. Change its content instead.`;
+  }
+  return null;
+}
+
+/**
+ * An id for a new section that no section of the page has: the type as a slug plus the first free
+ * number ("hero-1", "hero-2"). The storefront uses the id as a key, so it must not repeat on a page.
+ */
+export function uniqueSectionId(page: PageJson, type: string): string {
+  const base =
+    type
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'section';
+  const taken = new Set(page.sections.map((section) => section.id));
+  for (let number = 1; ; number += 1) {
+    const id = `${base}-${number}`;
+    if (!taken.has(id)) return id;
+  }
+}
+
+/** The page with a new, empty section at the end. The type is kept as typed, trimmed. */
+export function addSection(page: PageJson, type: string): PageJson {
+  const name = type.trim();
+  const section: SectionJson = { id: uniqueSectionId(page, name), type: name, props: {} };
+  return { ...page, sections: [...page.sections, section] };
+}
+
+/** Every section type the pages use, each once, in alphabetical order. */
+export function sectionTypes(pages: readonly PageJson[]): string[] {
+  const types = new Set<string>();
+  for (const page of pages) {
+    for (const section of page.sections) {
+      if (typeof section.type === 'string' && section.type.trim()) types.add(section.type);
+    }
+  }
+  return [...types].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * The body of a new page. Without a source it has no sections. With one it is the source as it was
+ * read, every key in its place, with only the slug and the title replaced.
+ */
+export function newPage(slug: string, title: string, source?: PageJson): PageJson {
+  if (!source) return { slug, title: title.trim(), sections: [] };
+  return { ...source, slug, title: title.trim() };
+}

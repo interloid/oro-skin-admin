@@ -3,10 +3,11 @@
 The admin portal of the Oroskin online shop: a browser app (front end only) for the people who run the shop.
 It reads its data from the Oroskin API in `../oro-skin-api` and has no data of its own.
 
-This is the second version. It reads orders, customers, products, pages, the site settings, the accounts and the
-audit log, and it changes orders (status, tracking, delivery day, notes on the timeline), products (texts, tags, badges), variants
-(price, stock, on sale), pages and the site settings. Every change goes through the API's admin endpoints and
-is written to the API's audit log.
+This is the third version. It reads orders, customers, products, collections, articles, pages, the site
+settings, the accounts and the audit log. It changes orders (status, tracking, delivery day, notes on the
+timeline), and it creates, changes and deletes products and their variants, collections (with the order of
+their products), articles and pages, and changes the site settings. Every change goes through the API's admin
+endpoints and is written to the API's audit log.
 
 ## Run
 
@@ -83,6 +84,10 @@ public.
   type, price range, total stock and whether it is on sale. A thumbnail shows only when the image URL is
   absolute (`https://...`): a path such as `/images/x.webp` belongs to the storefront's domain, which the
   portal does not know, so those rows show a placeholder.
+  - **New product** (`POST /admin/products`): the handle (checked while it is typed), title, subtitle,
+    vendor, type, tags, badges and description; up to 3 option names; the variants, each with its SKU, one
+    value per option, price, compare-at price, stock and the on-sale switch; the images as a list of paths or
+    URLs (there is no upload); and the collections as tick boxes. See "A new product".
   - One product: a form for the title, subtitle, vendor, type, tags and badges (chips: Enter or a comma adds
     one) and the description (`PATCH /admin/products/:handle`).
   - The description is HTML and the shop shows it exactly as written. The portal shows a **text preview**
@@ -92,17 +97,59 @@ public.
     stock (the new number, not a difference) and the on-sale switch
     (`PATCH /admin/products/:handle/variants/:variantId`). Prices are typed as amounts ("12.50") and sent
     in minor units (1250): see "Money typed by the admin".
+  - **Add a variant** (`POST .../variants`): the SKU, one value per option of the product (the values in
+    use are offered), the amounts and the stock. A product without options has one variant only: the card
+    says so and shows no form. The same values as a variant that is there are refused before the request.
+  - **Delete a variant** (`DELETE .../variants/:variantId`), with a question first. The only variant of a
+    product has no delete button, and a line says why.
+  - **Delete product** (`DELETE /admin/products/:handle`), with a question first. The API refuses (409)
+    while the product is in an order, a cart or a subscription: its sentence, which says which, shows in the
+    question and the product stays.
+- **Collections.** Every collection in the shop's order (`GET /admin/collections`): title, handle, number of
+  products and position.
+  - One collection (`GET` and `PATCH /admin/collections/:handle`): title, description, image (a path or a
+    URL, empty for none), position, and the products in the collection's own order. A product is added by
+    searching the catalogue (the same search as the product list), removed, or moved up and down. Nothing is
+    sent until "Save collection": the whole ordered list then replaces the stored one in one request.
+  - **New collection** (`POST /admin/collections`): the handle, the same fields, and the products.
+  - **Delete collection**, with a question first. The API refuses (409) for `all`, and while the site
+    settings or a page still link to the collection: its sentence names the places and shows in the question.
 - **Pages** (Content). The list of pages, and an editor for one page (`GET` and `PUT /admin/pages/:slug`):
   the title, the SEO fields when the page has them, and the sections in order. A section can move up or
   down, be removed (with confirmation), and have its content edited as JSON. A parse error shows under the
-  editor and saving is off while any open editor is invalid. A section cannot be added here.
+  editor and saving is off while any open editor is invalid.
+  - **Add a section**: the type is free text, and the field offers the types the pages of the shop use
+    today. The list of pages carries no sections, so the portal reads every page once for this (one request
+    per page, when the field is first used, kept for five minutes). The new section goes to the end with an
+    id no section of the page has (`rich-text-1`, `rich-text-2`) and `{}` as content, with its editor open.
+    Nothing is sent until the page is saved. The portal cannot know whether the storefront draws a type.
+  - **New page** (`POST /admin/pages`): the title, the slug (checked while it is typed; a slug that exists
+    is refused at once) and what it starts with: no sections, or a copy of a page chosen from a menu. A copy
+    is the chosen page as stored, every key in its place, with only the slug and the title replaced. A slug
+    that starts with `account-` is refused by the portal: the API would make the page but never delete it.
+  - **Delete page** (`DELETE /admin/pages/:slug`), with a question first. The pages the storefront's fixed
+    routes need (`home`, `product`, `collection`, `collections`, `cart`, `search`, `blog`, `article` and
+    every `account-...` page) show why they cannot be deleted instead of a button.
+- **Articles** (Content). The blog, 25 per page, newest first, searched by the API (`GET /admin/articles`:
+  title, handle, author, excerpt, or a whole tag).
+  - One article (`GET` and `PATCH /admin/articles/:handle`): title, author, tags (chips), published date
+    and time, image and its description, excerpt, content and reading minutes. Only the fields that differ
+    are sent.
+  - The content is HTML, stored exactly as typed (it is not trimmed) and shown by the shop as it is. Like
+    the product description, the portal shows a text preview only.
+  - **New article** (`POST /admin/articles`): the handle and the same fields. An empty published time is
+    "now" and empty reading minutes are worked out by the API (not again on a later save). There is no
+    draft: an article is on the blog as soon as it exists.
+  - **Delete article**, with a question first. The API checks nothing here.
 - **Site settings** (Content). The whole site object as JSON (`GET` and `PUT /admin/site`), with a warning and
   a confirmation: saving changes the live shop at once (announcement bar, menus, footer, currency, delivery
   charge and tax). The API checks the required fields and its refusal is shown.
 - **Audit log.** Every change made through the admin API, 25 per page, newest first: when, who, the action,
   the target (a link to its screen) and each changed field as "before → after". The API writes long texts
   and whole objects as "changed" only. A note added to a timeline is "Timeline note added" (`order.event`),
-  linked to its order.
+  linked to its order. Creates and deletes of products, variants, collections, articles and pages have their
+  own labels. A deleted product, collection, article or page is named without a link (its screen is gone);
+  a deleted variant links to its product.
 - **Users.** Every sign-in account: email, name, role, active sessions, created.
 
 The sidebar starts open on a desktop and closed on a tablet (below 1024px); the menu button in the top bar
@@ -111,11 +158,15 @@ opens it. Below 768px it opens as a sheet.
 On every screen:
 
 - **Loading, empty and error states.** The error state shows the API's message and the request id. An id that
-  has no order, customer, product or page shows "not found" with a way back.
+  has no order, customer, product, collection, article or page shows "not found" with a way back.
 - **List state is in the address bar** (search, status, page), so the back button, a reload and a shared link
   keep it. A search is sent after a short pause, not on every letter, and goes back to page 1.
 - **Unsaved changes are guarded.** Leaving a screen with changes that are not saved asks first, and closing or
   reloading the tab shows the browser's own question.
+- **A create or a delete leaves the screen on purpose**: to the new thing, or back to the list. The
+  unsaved-changes question is not asked for that move (`useLeave`).
+- **A delete asks first**, and the question stays open until the API has answered. A refusal shows the
+  API's sentence and the request id inside the question.
 - **A save tells its result**: a short message in the corner when it worked, and the API's message next to the
   form (and in the corner) when it did not. After a save the form starts again from the API's answer; nothing
   is shown as saved before the API has said so.
@@ -146,7 +197,8 @@ These come from the API and are not up for debate.
    the portal. When the API changes a shape, change the schema here too. A field the API added later has a
    default (an order's `events` is `[]` and `cancelled` is false), so an older API still works.
 8. **Writes send only what changed.** A `PATCH` body holds the fields that differ and nothing else (the API
-   refuses an empty body and unknown fields). The save button is off while nothing differs.
+   refuses an empty body and unknown fields). The save button is off while nothing differs. A create sends
+   the required fields and the optional ones that are filled: the API has a default for the rest.
 9. **A page and the site settings go back whole and untouched.** `PUT` replaces the stored JSON, and the API
    keeps keys it does not know and the order of the keys, because the storefront owns these shapes. So the
    portal sends back the object it read, changed only where the admin edited (`src/lib/content.ts`), and reads
@@ -157,6 +209,11 @@ These come from the API and are not up for debate.
     the status menu and the list filter read only that. `cancelled: true` comes with it (the storefront's
     answers need it, because they show such an order as `pending`); the portal does not decide anything
     from it.
+12. **Handles and slugs are final.** A new one is lowercase letters, digits and dashes, starting with a
+    letter or a digit (`src/lib/handles.ts`, a copy of the API's rule; at most 100 characters for a page,
+    150 for a product or a collection, 200 for an article). No route changes one afterwards.
+13. **Images are typed, not uploaded.** An image is a path on the storefront's domain (`/images/x.webp`) or
+    a full URL. An emptied image is sent as `null`.
 
 ## Money typed by the admin
 
@@ -178,11 +235,34 @@ currency has (`12.345` is refused, never rounded), and an amount above 21,474,83
 The number of decimals follows the site's currency (2 for USD, 0 for JPY), which the portal reads from
 `GET /admin/summary`.
 
+## A new product
+
+`src/lib/product-create.ts` turns the form into the body of `POST /admin/products` and holds the API's rules,
+so a mistake shows next to its field before anything is sent:
+
+- Up to 3 option names, each named once. Every variant gives one value per option, in the order of the
+  options; the shop collects the values of an option from the variants.
+- A product without options has exactly one variant (the API titles it "Default").
+- No two variants with the same values, and no two with the same SKU. Inside one request the API answers
+  these with a 400; a SKU that another product already has is a 409, shown next to the form.
+- Prices and compare-at prices are typed amounts and go through `parseMoney`. An empty compare-at price is
+  left out. Stock starts at 0 and "on sale" is on.
+- **Collections: `all` is ticked when the form opens.** The main shop page is the collection `all`, and the
+  API puts a new product into no collection by itself. Without it the product is reached only by its own
+  link, the search and the recommendations. The form says so, and says it again when `all` is unticked.
+- Empty optional parts (subtitle, description, tags, badges, options, images, collections) are left out.
+
+The same file builds the body of "Add a variant". The option names and the images cannot be changed after
+the product is made: the API has no route for that.
+
 ## Time typed by the admin
 
-"Happened at" is a date and time in the admin's own time zone (a `datetime-local` field). The API wants
-ISO 8601 with `Z` or an offset, so `src/lib/order-events.ts` sends the same clock time with the zone's
-offset behind it. The text is never passed through `new Date(text)`.
+"Happened at" on an order and "Published" on an article are a date and time in the admin's own time zone (a
+`datetime-local` field). The API wants ISO 8601 with `Z` or an offset, so `localInputToIso` in
+`src/lib/order-events.ts` sends the same clock time with the zone's offset behind it. The text is never
+passed through `new Date(text)`. An article's stored time is shown in the field through `isoToLocalInput`
+(`src/lib/articles.ts`) and sent back only when the field was changed, so a stored moment with seconds is
+never changed just by opening the screen.
 
 | Typed | Zone | Sent | The moment in UTC |
 | --- | --- | --- | --- |
@@ -213,17 +293,24 @@ src/
     money.ts         money and stock typed by the admin, to minor units and back
     order-status.ts  the order statuses and the allowed moves
     order-events.ts  the timeline: sorting, the note form's checks, local date-time to ISO with its offset
-    content.ts       editing a page or the site object without losing unknown keys; JSON parsing
+    content.ts       editing a page or the site object without losing unknown keys; JSON parsing; a new
+                     section and its id, a new page (empty or a copy), the pages that cannot be deleted
+    handles.ts       the rule for a new handle or slug, and a handle suggested from a title
     products.ts      price range, stock, thumbnail, labels, the HTML text preview
+    product-create.ts  a new product and a new variant: the form, its checks, the body for the API
+    collections.ts   the ordered product list of a collection; what a create and a save send
+    articles.ts      the article form; what a create and a save send; ISO time to the local field
     audit.ts         audit values as text, the screen an entry links to
     paging.ts        page numbers
     orders.ts        names and status labels; the customer list filter
     query-client.ts  TanStack Query defaults and query keys
   auth/              who is signed in, the admin-only rule (session.ts) and the route guard
-  hooks/             one file per resource: its queries and its mutations; use-list-params.ts for list state
+  hooks/             one file per resource: its queries and its mutations; use-list-params.ts for list
+                     state; use-leave.ts to leave a screen after a create or a delete
   components/        layout, shared states, forms (order-edit-card, order-timeline-card, product-form,
-                     variants-table), pager, search-box, chip-input, json-field, unsaved-guard,
-                     save-error; ui/ is shadcn/ui
+                     variants-table, collection-fields, article-fields), handle-field, html-field,
+                     delete-card (the delete block and its question), pager, search-box, chip-input,
+                     json-field, unsaved-guard, save-error; ui/ is shadcn/ui
   pages/             one file per screen
 ```
 
@@ -232,6 +319,11 @@ To add a call: add a typed function to `src/lib/api.ts`, then a query or a mutat
 show the old row, the summary when a number may have moved, and the audit log. Both order writes answer the
 whole order with its timeline, and that answer replaces every cached copy of the order (`cacheOrder` in
 `src/hooks/use-orders.ts`), also one opened under another spelling of its id (`/orders/oro-1832`).
+A delete drops the cached row (`removeQueries`) and then refreshes the lists. The product screen still asks
+for the deleted product once before it leaves (a 404 that is not shown); the other screens do not.
+
+The "new" screens are at `/new-product`, `/new-collection`, `/new-article` and `/content/new-page`, not under
+their lists: `new` is a handle a product, a collection, an article or a page may have.
 
 ## Bundle
 
@@ -244,7 +336,7 @@ Query and Zod). The other libraries land where they are used.
 | | First version | Now |
 | --- | --- | --- |
 | Largest chunk | 592 kB (182 kB gzipped), the whole app | 218 kB (67 kB gzipped), `react` |
-| First load, all JavaScript | 592 kB (182 kB gzipped), 1 file | 628 kB (197 kB gzipped), 7 files in parallel |
+| First load, all JavaScript | 592 kB (182 kB gzipped), 1 file | 634 kB (199 kB gzipped), 7 files in parallel |
 | One more screen | nothing | 1 to 33 kB |
 
 The first load grew a little although the app more than doubled: toasts, dialogs and the router's data
@@ -254,9 +346,23 @@ features are new. The build must not warn about a large chunk: split, do not rai
 
 Not in this version, because the API has no admin endpoints for them yet:
 
-- **Creating and deleting** products and variants, product images, options, collections and the handle.
-- **Articles**, and creating or deleting a page. Adding a section to a page (the portal does not know which
-  section types and props the storefront accepts).
+- **Image upload.** Every image is a typed path or URL. The portal cannot check that a path exists, and it
+  shows only absolute URLs as thumbnails.
+- **An "archived" flag on a product.** A product that is in an order, a cart or a subscription cannot be
+  deleted, and nothing hides it: the only way to stop selling it is to turn every variant off.
+- **Changing a product after it is made**: its images, its option names, the order of its variants, a
+  variant's SKU, title, option values and image, and its place in the catalogue. A variant's image can be
+  sent on create, but the portal has no field for it yet.
+- **A draft state** for articles and pages, and a preview: both are live as soon as they exist.
+- **Renaming a handle or a slug**, with a redirect from the old address.
+- **Choosing a product's collections on its own screen**: membership is changed on each collection's screen.
+- **Knowing what links to a thing before deleting it.** The API checks the site settings and the pages for a
+  collection only. Menu links to a deleted page, links to a deleted article and links inside article HTML
+  are not looked for.
+- **A list of section types with their fields** from the storefront. The portal offers the types that are
+  in use and cannot say whether a typed one is drawn, or which keys its content needs.
+- **Product titles in a collection's list.** The API answers handles only, so a row shows the handle (and
+  the title once the product was found through the search on that screen).
 - **Changing a customer**, and the customer's subscriptions, wishlist and payment methods.
 - A carrier for the tracking number (the API has no field for it) and refunds.
 - Changing or removing a note on an order's timeline, and notes only the staff can see: every timeline
@@ -271,6 +377,9 @@ Not in this version, because the API has no admin endpoints for them yet:
 - **Pages and the site settings are edited as JSON**, on purpose: one honest editor instead of a form per
   section type that would lag behind the storefront. It needs someone who can read JSON. The API checks the
   required fields, not what the storefront does with a value.
+- **A delete cannot be undone**, and there is no bin. The question before it is the only safeguard.
+- **The check "this handle exists already" is only as fresh as the list on screen** for pages and
+  collections, and is not made for products and articles: the API's 409 is what counts and is shown.
 - **No draft, no preview and no undo for content.** A save is live at once. The audit log says that a page or
   the site settings changed, not what they were before.
 - **Two admins editing the same thing**: the last save wins. The API has no version check. Stock is the same:
@@ -282,4 +391,5 @@ Not in this version, because the API has no admin endpoints for them yet:
 - "Happened at" is typed to the minute. A note for the very minute the order was placed can be refused as
   "before the order was placed": pick the next minute.
 - Tests cover the pure code (money, status moves, the timeline's sorting, note checks and time conversion,
-  page editing, the API client, the admin-only rule, formatters). There are no component or browser tests in the repository.
+  page editing, new sections and pages, handles, the new-product and new-variant bodies, the collection's
+  product order, the article bodies, audit labels, the API client, the admin-only rule, formatters). There are no component or browser tests in the repository.

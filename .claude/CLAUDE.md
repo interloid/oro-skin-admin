@@ -38,6 +38,13 @@ anything outside this folder.
 - No optimistic UI: save, then show the API's answer.
 - A time typed by the admin goes through `localInputToIso` in `src/lib/order-events.ts` (the clock time plus
   the zone's offset). Never `new Date(text)` on the value of a `datetime-local` field.
+- A new handle or slug is checked with `checkHandle` (`src/lib/handles.ts`) and is final: no screen offers to
+  change one. Images are typed paths or URLs (no upload); an emptied image is sent as `null`.
+- An article's `contentHtml` is stored exactly as sent: compare and send it untrimmed. Every other text is
+  trimmed like the API trims it.
+- A delete always asks first (`DeleteCard` or `ConfirmDelete`) and shows the API's 409 sentence in the
+  question. Where the API can never delete (protected pages, the only variant), show the reason, not a button.
+- A new product starts with the collection `all` ticked: the API adds a product to no collection by itself.
 - A cancelled order is `status === 'cancelled'` (admin answers carry the real status). Do not branch on the
   `cancelled` flag: it exists for the storefront's answers.
 - Don't commit or push unless asked.
@@ -59,8 +66,11 @@ anything outside this folder.
   Both order writes (`PATCH`, and `POST .../events` for a timeline note) answer the whole order: `cacheOrder`
   in `use-orders.ts` puts it into every cached copy of that order, whatever spelling of the id it was opened
   with, so the timeline shows the new step without a second read.
-  Pages and the site object are read once per visit (`staleTime: Infinity`), so an editor is never refreshed
-  behind the admin's back.
+  Pages, the site object, one collection and one article are read once per visit (`staleTime: Infinity`,
+  `gcTime: 0`), so an editor is never refreshed behind the admin's back.
+  A delete mutation calls `removeQueries` for the row and invalidates the lists. Known wart: the product
+  screen (default `gcTime`) still reads the deleted product once, a 404 nobody sees, before it leaves. `useSectionTypes` reads every page once, under its own key, only to offer
+  section types.
 - `src/auth/session.ts` holds the admin-only rule as plain, tested functions (`signInAsAdmin`, `loadAdmin`,
   `sessionEndReason`). `src/auth/auth-provider.tsx` uses them, keeps the signed-in account in the query cache
   (`GET /auth/me`), and listens to the query cache and the mutation cache: a call that ends in 401 or 403
@@ -69,22 +79,35 @@ anything outside this folder.
 - `src/App.tsx` holds the routes: a data router (`createBrowserRouter`, needed for `useBlocker`) with no
   loaders, and every screen behind `React.lazy` (`screen()`), so each is its own chunk. `AppLayout` is the
   sidebar frame and holds the `Suspense` fallback. A new screen: a file in `src/pages/`, a `screen()` line and
-  a route in `App.tsx`, a link in `NAV` in `app-layout.tsx`.
+  a route in `App.tsx`, a link in `NAV` in `app-layout.tsx`. "New" screens live at `/new-product`,
+  `/new-collection`, `/new-article` and `/content/new-page` (never `<list>/new`: `new` can be a handle); the
+  `also` field of a `NAV` entry keeps its sidebar link lit there.
 - List state (search, status, page) lives in the URL: `useListParams` (changing anything but the page goes
-  back to page 1) with `SearchBox` (debounced) and `Pager`. Orders, products and the audit log are searched
+  back to page 1) with `SearchBox` (debounced) and `Pager`. Orders, products, articles and the audit log are searched
   and paged by the API; the customer list is filtered in the browser (`src/lib/orders.ts`).
 - Edit forms follow one pattern (`order-edit-card.tsx`, `product-form.tsx`, `variants-table.tsx`,
   `pages/page-editor.tsx`, `pages/site-settings.tsx`): local state started from the API's row; `changes` is
   worked out on every render and holds only what differs; save is off when it is empty or invalid; on success
   a toast (`sonner`) and a `key` bump remounts the form from the answer; on failure `SaveError` shows the
   API's message next to the form. Each screen renders one `UnsavedGuard` with "any form here is dirty" (the
-  router keeps a single blocker). A screen with two forms keeps one dirty flag per form and ORs them (the
+  router keeps a single blocker). After a create or a delete the screen leaves through `useLeave`
+  (`hooks/use-leave.ts`) with `<UnsavedGuard when={dirty && !leaving} />`: a plain `navigate` would be
+  stopped by the guard, because the form is still dirty when the API answers. A screen with two forms keeps one dirty flag per form and ORs them (the
   order screen: the edit card and the note form of `order-timeline-card.tsx`).
 - The order timeline (`order-timeline-card.tsx`) shows `order.events` oldest first (`sortEvents`), like the
   storefront. An event `type` is plain text: a type without a marker in `MARKERS` renders as a plain line.
   The note form is checked by `checkNote` (trimmed texts, limits, time not before the order and not in the
   future) and sends only filled fields; an empty "happened at" is left out so the API stamps now.
-- Pure rules are in `src/lib` and tested: `money.ts` (typed amounts to minor units), `order-status.ts` (the
+- Create forms (`pages/product-new.tsx`, `collection-new.tsx`, `article-new.tsx`, `page-new.tsx`) build
+  their body with a pure function (`buildNewProduct`, `buildNewCollection`, `buildNewArticle`, `newPage`)
+  that also returns the errors per field. A "needs a value" error shows only after the first try or once
+  the field has text; a wrong value shows at once. The collection and article editors work out their
+  `PATCH` with `collectionChanges` and `articleChanges`. Fields shared by the new and the edit screen are in
+  `components/collection-fields.tsx` and `article-fields.tsx`; `HandleField` and `HtmlField` (textarea plus
+  text preview) are shared too.
+- Pure rules are in `src/lib` and tested: `handles.ts`, `product-create.ts` (options against variant values,
+  SKUs, money, the default `all`), `collections.ts` (the ordered product list), `articles.ts` (bodies, the
+  time in both directions), `money.ts` (typed amounts to minor units), `order-status.ts` (the
   allowed moves, a copy of the API's `ORDER_TRANSITIONS`), `order-events.ts` (timeline order, note checks,
   local date-time to ISO with an injected offset so tests do not depend on the machine's zone), `content.ts` (page edits that keep unknown keys,
   JSON parsing), `products.ts`, `audit.ts`, `paging.ts`.
@@ -95,5 +118,5 @@ anything outside this folder.
   `vite.config.ts`. The build must not warn about a large chunk; do not raise the limit. A screen whose code
   cannot be fetched shows `ScreenError` (the routes' `errorElement`).
 - Tests sit next to the code as `*.test.ts` and run in Node (no DOM): the API client, the admin-only rule, the
-  formatters, money, status moves, the timeline helpers and schema defaults, page editing and the list
-  helpers.
+  formatters, money, status moves, the timeline helpers and schema defaults, page editing, handles, the
+  product, collection and article bodies, and the list and audit helpers.

@@ -257,3 +257,38 @@ export const auditEntrySchema = z.looseObject({
   requestId: z.string().nullable(),
 });
 export type AuditEntry = z.infer<typeof auditEntrySchema>;
+
+/** The storefront's `Collection` plus its place in the list and its last save */
+export const adminCollectionSchema = z.looseObject({
+  id: z.int(),
+  handle: z.string(),
+  title: z.string(),
+  description: z.string(),
+  image: z.string().nullable(),
+  /** Every product of the collection, in the collection's own order */
+  productHandles: z.array(z.string()),
+  /** Lowest first; equal numbers are ordered by id */
+  position: z.int(),
+  updatedAt: z.string(),
+});
+export type AdminCollection = z.infer<typeof adminCollectionSchema>;
+
+/** The storefront's `Article` plus its last save. `contentHtml` is the admin's HTML, stored as sent. */
+export const adminArticleSchema = z.looseObject({
+  id: z.int(),
+  handle: z.string(),
+  title: z.string(),
+  author: z.string(),
+  tags: z.array(z.string()),
+  publishedAt: z.string(),
+  image: z.string().nullable(),
+  imageAlt: z.string(),
+  excerpt: z.string(),
+  contentHtml: z.string(),
+  readingMinutes: z.int(),
+  updatedAt: z.string(),
+});
+export type AdminArticle = z.infer<typeof adminArticleSchema>;
+
+/** The answer of a delete: `{ ok: true }` */
+export const okSchema = z.looseObject({ ok: z.boolean() });

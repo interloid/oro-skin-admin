@@ -1,7 +1,8 @@
-import { ArrowDownIcon, ArrowUpIcon, SearchXIcon, Trash2Icon } from 'lucide-react';
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, SearchXIcon, Trash2Icon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
+import { DeleteCard } from '@/components/delete-card';
 import { JsonField } from '@/components/json-field';
 import { PageHeader } from '@/components/page-header';
 import { SaveError } from '@/components/save-error';
@@ -25,15 +26,19 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import { usePage, useReplacePage } from '@/hooks/use-content';
+import { useDeletePage, usePage, useReplacePage, useSectionTypes } from '@/hooks/use-content';
+import { useLeave } from '@/hooks/use-leave';
 import {
+  addSection,
   formatJson,
   isJsonObject,
   moveItem,
   moveSection,
+  pageDeleteBlock,
   parseJsonObject,
   removeSection,
   sameJson,
+  sectionTypes,
   setPageTitle,
   setSectionProps,
   setSeoField,
@@ -99,6 +104,12 @@ interface Row {
 function Editor({ stored, onSaved }: { stored: PageJson; onSaved: () => void }) {
   const id = useId();
   const replace = useReplacePage(stored.slug);
+  const deletePage = useDeletePage(stored.slug);
+  const { leaving, leave } = useLeave();
+  const [newType, setNewType] = useState('');
+  // The types in use on every page are read when the field is first used: one request per page
+  const [wantTypes, setWantTypes] = useState(false);
+  const knownTypes = useSectionTypes(wantTypes);
   // `draft` is always the object that was read, changed only where the admin edited: keys the portal
   // does not know stay where they were. `rows` runs parallel to `draft.sections`.
   const [draft, setDraft] = useState<PageJson>(stored);
@@ -146,6 +157,32 @@ function Editor({ stored, onSaved }: { stored: PageJson; onSaved: () => void }) 
     setRows((current) => current.filter((_, position) => position !== index));
   }
 
+  function add() {
+    const type = newType.trim();
+    if (!type) return;
+    setDraft((current) => addSection(current, type));
+    // The new section opens with its empty content, ready to be filled in
+    setRows((current) => [
+      ...current,
+      { key: current.reduce((highest, row) => Math.max(highest, row.key), -1) + 1, text: formatJson({}) },
+    ]);
+    setNewType('');
+  }
+
+  function removePage() {
+    deletePage.mutate(undefined, {
+      onSuccess: () => {
+        toast.success(`Page "${stored.title || stored.slug}" deleted.`);
+        leave('/content/pages');
+      },
+    });
+  }
+
+  // The types of this page are offered at once; the ones of the other pages join when they have loaded
+  const suggestions = [...new Set([...(knownTypes.data ?? []), ...sectionTypes([draft])])].sort((a, b) =>
+    a.localeCompare(b),
+  );
+
   function save() {
     replace.mutate(draft, {
       onSuccess: (saved) => {
@@ -159,7 +196,7 @@ function Editor({ stored, onSaved }: { stored: PageJson; onSaved: () => void }) 
   const removingSection = removing === null ? undefined : draft.sections[removing];
   return (
     <>
-      <UnsavedGuard when={dirty} />
+      <UnsavedGuard when={dirty && !leaving} />
       <PageHeader
         title={stored.title || stored.slug}
         description={
@@ -238,7 +275,7 @@ function Editor({ stored, onSaved }: { stored: PageJson; onSaved: () => void }) 
           <CardDescription>
             {draft.sections.length} {draft.sections.length === 1 ? 'section' : 'sections'}, drawn top to
             bottom. Move or remove a section, or edit its content as JSON. The storefront decides what
-            each key means, so change values and keep the keys. A new section cannot be added here.
+            each key means, so change values and keep the keys.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -313,8 +350,71 @@ function Editor({ stored, onSaved }: { stored: PageJson; onSaved: () => void }) 
               Saving is off until every open editor holds valid JSON and the page has a title.
             </FieldDescription>
           )}
+          <form
+            className="mt-4 border-t pt-4"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              add();
+            }}
+          >
+            <Field>
+              <FieldLabel htmlFor={`${id}-new-type`}>Add a section</FieldLabel>
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  id={`${id}-new-type`}
+                  value={newType}
+                  maxLength={100}
+                  list={`${id}-types`}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Section type, such as rich-text"
+                  className="max-w-sm min-w-48 flex-1"
+                  aria-describedby={`${id}-new-type-note`}
+                  onFocus={() => setWantTypes(true)}
+                  onChange={(event) => {
+                    setWantTypes(true);
+                    setNewType(event.target.value);
+                  }}
+                />
+                <datalist id={`${id}-types`}>
+                  {suggestions.map((type) => (
+                    <option key={type} value={type} />
+                  ))}
+                </datalist>
+                <Button type="submit" variant="outline" disabled={!newType.trim()}>
+                  <PlusIcon data-icon="inline-start" />
+                  Add section
+                </Button>
+              </div>
+              <FieldDescription id={`${id}-new-type-note`}>
+                The type decides what the storefront draws. The field offers the types the pages of the
+                shop use today{knownTypes.isFetching ? ' (loading them)' : ''}
+                {knownTypes.isError ? ' (only the ones of this page: the others could not be loaded)' : ''}; a
+                type the storefront does not know is not shown. The section is added at the end with
+                an id of its own and empty content ({'{}'}): fill it in, move it, then save the page.
+              </FieldDescription>
+            </Field>
+          </form>
         </CardContent>
       </Card>
+
+      <DeleteCard
+        what="page"
+        name={stored.title || stored.slug}
+        description={
+          <>
+            Takes the page out of the shop at once: its address <span className="font-mono text-xs">/pages/{stored.slug}</span>{' '}
+            then shows "not found". Links to it in the menus are not removed.
+          </>
+        }
+        consequence={`The page "${stored.slug}" and all its sections are removed from the shop at once. This cannot be undone${dirty ? ', and the changes on this screen that are not saved are lost' : ''}.`}
+        blocked={pageDeleteBlock(stored.slug)}
+        pending={deletePage.isPending}
+        error={deletePage.error}
+        onDelete={removePage}
+        onReset={() => deletePage.reset()}
+      />
 
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent>

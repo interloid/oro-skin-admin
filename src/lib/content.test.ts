@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addSection,
   formatJson,
+  isProtectedPage,
+  newPage,
+  pageDeleteBlock,
+  sectionTypes,
+  uniqueSectionId,
   moveItem,
   moveSection,
   parseJsonObject,
@@ -160,5 +166,68 @@ describe('sameJson', () => {
     expect(sameJson({ a: 1, b: [1, { c: 2 }] }, { a: 1, b: [1, { c: 2 }] })).toBe(true);
     expect(sameJson({ a: 1 }, { a: 2 })).toBe(false);
     expect(sameJson({ a: 1, b: 2 }, { b: 2, a: 1 })).toBe(false);
+  });
+});
+
+describe('adding a section', () => {
+  it('puts an empty section at the end and keeps everything else as it was', () => {
+    const page = read();
+    const edited = addSection(page, ' rich-text ');
+    expect(edited.sections).toHaveLength(4);
+    expect(edited.sections[3]).toEqual({ id: 'rich-text-1', type: 'rich-text', props: {} });
+    expect(edited.sections.slice(0, 3)).toEqual(page.sections);
+    expect(edited.sections[0]).toBe(page.sections[0]);
+    expect(text({ ...edited, sections: page.sections })).toBe(TEXT);
+  });
+
+  it('gives the new section an id no section of the page has', () => {
+    const page = read();
+    expect(uniqueSectionId(page, 'hero')).toBe('hero-2');
+    expect(uniqueSectionId(page, 'faq')).toBe('faq-2');
+    expect(uniqueSectionId(page, 'Product Grid')).toBe('product-grid-1');
+    const twice = addSection(addSection(page, 'banner'), 'banner');
+    expect(twice.sections.map((section) => section.id).slice(3)).toEqual(['banner-1', 'banner-2']);
+    expect(new Set(twice.sections.map((section) => section.id)).size).toBe(5);
+  });
+
+  it('still makes an id for a type without a letter or a digit', () => {
+    expect(uniqueSectionId(read(), '***')).toBe('section-1');
+  });
+});
+
+describe('sectionTypes', () => {
+  it('lists every type the pages use, once, in alphabetical order', () => {
+    const other = { slug: 'about', title: 'About', sections: [{ id: 'a', type: 'hero', props: {} }, { id: 'b', type: 'banner', props: {} }] };
+    expect(sectionTypes([read(), other])).toEqual(['banner', 'faq', 'hero', 'product-grid']);
+    expect(sectionTypes([])).toEqual([]);
+  });
+});
+
+describe('a new page', () => {
+  it('starts without sections', () => {
+    expect(newPage('zz-test', ' Test ')).toEqual({ slug: 'zz-test', title: 'Test', sections: [] });
+  });
+
+  it('as a copy is the source with only the slug and the title replaced, every key in its place', () => {
+    const copy = newPage('zz-test', 'Copy', read());
+    expect(text(copy)).toBe(
+      TEXT.replace('"slug":"home"', '"slug":"zz-test"').replace('"title":"Home","publishedAt"', '"title":"Copy","publishedAt"'),
+    );
+    expect(Object.keys(copy)).toEqual(['theme', 'slug', 'sections', 'seo', 'title', 'publishedAt']);
+  });
+});
+
+describe('pages that cannot be deleted', () => {
+  it.each(['home', 'product', 'collection', 'collections', 'cart', 'search', 'blog', 'article', 'account-orders', 'account-'])(
+    'protects %s',
+    (slug) => {
+      expect(isProtectedPage(slug)).toBe(true);
+      expect(pageDeleteBlock(slug)).toEqual(expect.any(String));
+    },
+  );
+
+  it.each(['about', 'homepage', 'my-account', 'accounts', 'zz-portal-test-page'])('lets %s be deleted', (slug) => {
+    expect(isProtectedPage(slug)).toBe(false);
+    expect(pageDeleteBlock(slug)).toBeNull();
   });
 });

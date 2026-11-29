@@ -1,4 +1,4 @@
-import { ImageOffIcon, PackageIcon, SearchIcon } from 'lucide-react';
+import { ImageOffIcon, PackageIcon, PlusIcon, SearchIcon } from 'lucide-react';
 import { useCallback } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/page-header';
@@ -42,6 +42,17 @@ function PriceRange({ product, currency }: { product: AdminProduct; currency: st
     : `${formatMoney(range.min, currency)} to ${formatMoney(range.max, currency)}`;
 }
 
+function NewButton() {
+  return (
+    <Button asChild>
+      <Link to="/new-product">
+        <PlusIcon data-icon="inline-start" />
+        New product
+      </Link>
+    </Button>
+  );
+}
+
 /** The API searches and pages. The search and the page are in the address bar. */
 export function ProductsPage() {
   const list = useListParams();
@@ -56,7 +67,9 @@ export function ProductsPage() {
       <PageHeader
         title="Products"
         description="The catalogue. Open a product to change its texts, prices and stock."
-      />
+      >
+        <NewButton />
+      </PageHeader>
       <div className="flex flex-wrap items-center gap-3">
         <SearchBox value={q} onSearch={onSearch} label="Search products" placeholder="Search products" />
       </div>
@@ -73,8 +86,10 @@ export function ProductsPage() {
         <EmptyState
           icon={PackageIcon}
           title="No products yet"
-          description="The catalogue is empty. Products are created by the API's seed data for now."
-        />
+          description="The catalogue is empty."
+        >
+          <NewButton />
+        </EmptyState>
       ) : products.data.total === 0 ? (
         <EmptyState icon={SearchIcon} title="No products match" description="Try another search.">
           <Button variant="outline" size="sm" onClick={() => update({ q: null })}>
