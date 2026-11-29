@@ -227,6 +227,18 @@ describe('buildVariant, for "Add variant" on a product', () => {
     expect(errors.values).toEqual([undefined, 'Enter a value.']);
     expect(variantProblems(errors, ['Scent', 'Size'])).toEqual(['Size: Enter a value.', 'Price: Enter an amount.']);
   });
+
+  it('sends the image trimmed when there is one, and leaves it out when empty', () => {
+    const url = 'http://localhost:4000/uploads/products/2026/11/rose-3f9c1a0b7d24.webp';
+    expect(buildVariant(variant(0, { image: ` ${url} ` }), 0, 2).body?.image).toBe(url);
+    expect(buildVariant(variant(0, { image: '  ' }), 0, 2).body).not.toHaveProperty('image');
+  });
+
+  it('refuses an image address over 2000 characters', () => {
+    const { body, errors } = buildVariant(variant(0, { image: `https://x.example/${'a'.repeat(2000)}` }), 0, 2);
+    expect(body).toBeNull();
+    expect(variantProblems(errors, [])).toEqual(['Image: Use at most 2000 characters.']);
+  });
 });
 
 describe('the options of the form', () => {
@@ -261,5 +273,6 @@ describe('isProductFormDirty', () => {
     expect(isProductFormDirty({ ...emptyProduct(), collections: [] })).toBe(true);
     expect(isProductFormDirty(addOption(emptyProduct()))).toBe(true);
     expect(isProductFormDirty({ ...emptyProduct(), variants: [variant(0)] })).toBe(true);
+    expect(isProductFormDirty({ ...emptyProduct(), variants: [{ ...emptyVariant(0, 0), image: '/images/a.webp' }] })).toBe(true);
   });
 });

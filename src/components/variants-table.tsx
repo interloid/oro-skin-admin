@@ -2,19 +2,21 @@ import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDelete } from '@/components/delete-card';
+import { ImageInput } from '@/components/image-input';
 import { SaveError } from '@/components/save-error';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useCreateVariant, useDeleteVariant, useUpdateVariant } from '@/hooks/use-products';
+import { useUploadsRunning } from '@/hooks/use-uploads';
 import type { VariantChanges } from '@/lib/api';
 import { errorMessage, isApiError } from '@/lib/http';
 import { currencyFractionDigits, minorUnitsToInput, parseMoney, parseStock } from '@/lib/money';
-import { buildVariant, emptyVariant, type VariantForm } from '@/lib/product-create';
+import { buildVariant, emptyVariant, PRODUCT_LIMITS, type VariantForm } from '@/lib/product-create';
 import type { AdminProduct, Variant } from '@/lib/schemas';
 
 /**
@@ -160,12 +162,14 @@ function AddVariant({
   const count = product.options.length;
   const [form, setForm] = useState<VariantForm>(() => emptyVariant(0, count));
   const [tried, setTried] = useState(false);
+  const { uploading, onBusyChange } = useUploadsRunning();
   const set = (changes: Partial<VariantForm>) => setForm((current) => ({ ...current, ...changes }));
 
   const start = emptyVariant(0, count);
   const dirty =
     form.sku.trim() !== '' || form.price.trim() !== '' || form.compareAt.trim() !== '' ||
-    form.stock.trim() !== start.stock || !form.available || form.values.some((value) => value.trim() !== '');
+    form.stock.trim() !== start.stock || !form.available || form.values.some((value) => value.trim() !== '') ||
+    form.image.trim() !== '';
   useEffect(() => {
     onDirtyChange(dirty);
     return () => onDirtyChange(false);
@@ -182,7 +186,7 @@ function AddVariant({
 
   function save() {
     setTried(true);
-    if (!body || twin || create.isPending) return;
+    if (!body || twin || create.isPending || uploading) return;
     create.mutate(body, {
       onSuccess: () => {
         toast.success(`Variant ${body.sku} added.`);
@@ -298,6 +302,28 @@ function AddVariant({
                 <FieldLabel htmlFor={`${id}-available`}>On sale</FieldLabel>
               </Field>
             </div>
+            <Field data-invalid={show(errors.image, form.image) ? true : undefined}>
+              <FieldLabel htmlFor={`${id}-image`}>Image (optional)</FieldLabel>
+              <ImageInput
+                id={`${id}-image`}
+                value={form.image}
+                onChange={(image) => set({ image })}
+                folder="products"
+                label="the new variant"
+                maxLength={PRODUCT_LIMITS.image}
+                placeholder="/images/serum-30ml.webp or https://..."
+                invalid={Boolean(show(errors.image, form.image))}
+                describedBy={`${id}-image-hint`}
+                onBusyChange={onBusyChange}
+              />
+              {show(errors.image, form.image) ? (
+                <FieldError id={`${id}-image-hint`}>{errors.image}</FieldError>
+              ) : (
+                <FieldDescription id={`${id}-image-hint`}>
+                  A path or a full URL, or upload a file. Set it now: a variant's image cannot be changed later.
+                </FieldDescription>
+              )}
+            </Field>
             {twin && (
               <p role="alert" className="text-sm text-destructive">
                 The variant "{twin.title}" has these values already. Change a value.
@@ -308,14 +334,14 @@ function AddVariant({
         </form>
       </CardContent>
       <CardFooter className="gap-2">
-        <Button type="submit" form={`${id}-form`} disabled={!dirty || Boolean(twin) || create.isPending}>
+        <Button type="submit" form={`${id}-form`} disabled={!dirty || Boolean(twin) || create.isPending || uploading}>
           {create.isPending ? <Spinner data-icon="inline-start" /> : <PlusIcon data-icon="inline-start" />}
           Add variant
         </Button>
         <Button
           type="button"
           variant="outline"
-          disabled={!dirty || create.isPending}
+          disabled={!dirty || create.isPending || uploading}
           onClick={() => {
             setForm(emptyVariant(0, count));
             setTried(false);
