@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { lazy, Suspense, useState, type ComponentType } from 'react';
 import { createBrowserRouter, RouterProvider } from 'react-router';
@@ -42,9 +43,10 @@ const NotFoundPage = screen(() => import('@/pages/not-found'), 'NotFoundPage');
 
 /**
  * A data router (`createBrowserRouter`), because the unsaved-changes guard needs `useBlocker`.
- * The routes use no loaders: data comes from TanStack Query in the screens.
+ * The routes use no loaders: data comes from TanStack Query in the screens. Wrapped by Sentry so traces
+ * are named by route (a no-op while Sentry is off, see src/instrument.ts).
  */
-const router = createBrowserRouter([
+const router = Sentry.wrapCreateBrowserRouter(createBrowserRouter)([
   {
     path: '/sign-in',
     errorElement: <ScreenError full />,

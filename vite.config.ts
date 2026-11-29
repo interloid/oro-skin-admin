@@ -20,6 +20,7 @@ export default defineConfig({
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
             { name: 'router', test: /node_modules[\\/]react-router[\\/]/, priority: 20 },
             { name: 'data', test: /node_modules[\\/](zod|@tanstack)[\\/]/, priority: 20 },
+            { name: 'sentry', test: /node_modules[\\/]@sentry[\\/]/, priority: 20 },
           ],
         },
       },
