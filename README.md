@@ -55,6 +55,35 @@ and every push to `main`, on the Node version in `.nvmrc`. All four must pass be
 There is no other configuration, and there must never be a key or a secret here: everything in a front end is
 public.
 
+## Deploy (GitHub Actions to Vercel)
+
+| Trigger | Workflow | Result |
+| --- | --- | --- |
+| Pull request | `ci.yml` | lint, types, tests, build |
+| Push to `main` | `ci.yml`, then `deploy.yml` when it is green | a Vercel **Preview** build of main (GitHub environment `development`) |
+| Push tag `v1.2.3` | `deploy.yml` | checks the commit is on main and deployed to development, runs CI again, then Vercel **Production** |
+
+`vercel.json` turns Vercel's own Git deploys off for `main` and production (they only come from Actions) and
+sends every path to `index.html`, so a reload on `/orders/123` opens the app instead of a 404.
+
+One-time setup:
+
+1. **Vercel project.** `npx vercel link` in this folder, in the same Vercel team as the storefront.
+   `.vercel/project.json` (git-ignored) then holds `orgId` and `projectId`.
+2. **GitHub environments** `development` and `production`: secret `VERCEL_TOKEN` (a token of that team),
+   variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`, and optionally `APP_DOMAIN_ALIAS` on `development` only
+   (a fixed domain for the newest main build).
+3. **Vercel project → Environment Variables**, per environment (Preview / Production): `VITE_API_URL` (the
+   hosted API, ending in `/api`) and the `VITE_SENTRY_*` values. `vercel pull` loads them into the build.
+4. **On the API**, set `ADMIN_ORIGIN` to the portal's address (CORS), per environment.
+
+**Sign-in needs the portal and the API on the same site.** The API's session cookies are `SameSite=Lax`, so
+the browser does not send them from `*.vercel.app` to `*.up.railway.app`: sign-in would fail. Before the first
+real use, either put both on one domain (for example `admin.example.com` and `api.example.com`), or add a
+rewrite in `vercel.json` that sends `/api/*` to the API and set `VITE_API_URL=/api`.
+
+Release: `git tag v1.0.0 && git push origin v1.0.0` from an up-to-date `main`, after its main deploy finished.
+
 ## Screens
 
 - **Sign in.** Email and password. Errors from the API are shown in the form.
