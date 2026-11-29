@@ -84,6 +84,8 @@ function ProductNewForm({ currency }: { currency: string }) {
   const { leaving, leave } = useLeave();
   const [form, setForm] = useState<NewProductForm>(emptyProduct);
   const [nextKey, setNextKey] = useState(1);
+  // One key per image row, so a row's upload line and refusal stay with it when another row is removed
+  const [imageKeys, setImageKeys] = useState<number[]>([]);
   const [tried, setTried] = useState(false);
   const { uploading, onBusyChange } = useUploadsRunning();
   const set = (changes: Partial<NewProductForm>) => setForm((current) => ({ ...current, ...changes }));
@@ -512,7 +514,7 @@ function ProductNewForm({ currency }: { currency: string }) {
           <CardContent className="flex flex-col gap-3">
             {form.images.length === 0 && <p className="text-sm text-muted-foreground">No images.</p>}
             {form.images.map((image, index) => (
-              <Field key={index} data-invalid={errors.images[index] ? true : undefined}>
+              <Field key={imageKeys[index] ?? `row-${index}`} data-invalid={errors.images[index] ? true : undefined}>
                 <FieldLabel htmlFor={`${id}-image-${index}`}>
                   Image {index + 1}
                   {index === 0 ? ' (main)' : ''}
@@ -541,7 +543,10 @@ function ProductNewForm({ currency }: { currency: string }) {
                     aria-label={`Remove image ${index + 1}`}
                     // Rows are numbered by place: removing one while an upload runs would move its answer
                     disabled={uploading}
-                    onClick={() => setForm((current) => ({ ...current, images: current.images.filter((_, at) => at !== index) }))}
+                    onClick={() => {
+                      setForm((current) => ({ ...current, images: current.images.filter((_, at) => at !== index) }));
+                      setImageKeys((current) => current.filter((_, at) => at !== index));
+                    }}
                   >
                     <XIcon aria-hidden="true" />
                   </Button>
@@ -560,7 +565,11 @@ function ProductNewForm({ currency }: { currency: string }) {
                 variant="outline"
                 size="sm"
                 disabled={form.images.length >= MAX_IMAGES}
-                onClick={() => set({ images: [...form.images, ''] })}
+                onClick={() => {
+                  set({ images: [...form.images, ''] });
+                  setImageKeys((current) => [...current, nextKey]);
+                  setNextKey((current) => current + 1);
+                }}
               >
                 <PlusIcon data-icon="inline-start" />
                 Add an image

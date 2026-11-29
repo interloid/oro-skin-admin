@@ -163,6 +163,8 @@ function AddVariant({
   const [form, setForm] = useState<VariantForm>(() => emptyVariant(0, count));
   const [tried, setTried] = useState(false);
   const { uploading, onBusyChange } = useUploadsRunning();
+  // Bumped when the form starts again, so the image field drops its last upload line or refusal
+  const [round, setRound] = useState(0);
   const set = (changes: Partial<VariantForm>) => setForm((current) => ({ ...current, ...changes }));
 
   const start = emptyVariant(0, count);
@@ -192,6 +194,7 @@ function AddVariant({
         toast.success(`Variant ${body.sku} added.`);
         setForm(emptyVariant(0, count));
         setTried(false);
+        setRound((current) => current + 1);
       },
       onError: (error) => toast.error(errorMessage(error)),
     });
@@ -305,6 +308,7 @@ function AddVariant({
             <Field data-invalid={show(errors.image, form.image) ? true : undefined}>
               <FieldLabel htmlFor={`${id}-image`}>Image (optional)</FieldLabel>
               <ImageInput
+                key={round}
                 id={`${id}-image`}
                 value={form.image}
                 onChange={(image) => set({ image })}
@@ -345,6 +349,7 @@ function AddVariant({
           onClick={() => {
             setForm(emptyVariant(0, count));
             setTried(false);
+            setRound((current) => current + 1);
             create.reset();
           }}
         >

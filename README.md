@@ -98,7 +98,7 @@ public.
     (`PATCH /admin/products/:handle/variants/:variantId`). Prices are typed as amounts ("12.50") and sent
     in minor units (1250): see "Money typed by the admin".
   - **Add a variant** (`POST .../variants`): the SKU, one value per option of the product (the values in
-    use are offered), the amounts and the stock. A product without options has one variant only: the card
+    use are offered), the amounts, the stock and an image (typed or uploaded; it cannot be changed later). A product without options has one variant only: the card
     says so and shows no form. The same values as a variant that is there are refused before the request.
   - **Delete a variant** (`DELETE .../variants/:variantId`), with a question first. The only variant of a
     product has no delete button, and a line says why.
