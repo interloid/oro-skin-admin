@@ -1,0 +1,49 @@
+# Checks for every pull request and every push to main:
+#
+#   1. Lint         eslint
+#   2. Type check   tsc -b --noEmit
+#   3. Unit tests   vitest (Node, no browser, no API needed)
+#   4. Build        tsc -b && vite build, with the example settings of .env.example
+#
+# Nothing here uses a repository secret: the build only bakes in the API address,
+# and the example one is enough to prove it builds.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Cancel superseded PR runs; never a main run.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: cp .env.example .env && npm run build
