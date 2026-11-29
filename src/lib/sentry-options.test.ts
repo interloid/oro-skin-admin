@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apiOriginPattern, sentryDsn, sentryOptions } from './sentry-options';
+import { apiOriginPattern, scrubLog, sentryDsn, sentryOptions } from './sentry-options';
 
 describe('sentryDsn', () => {
   it('is off without a DSN and under Vitest', () => {
@@ -53,5 +53,21 @@ describe('sentryOptions', () => {
     expect(dataCollection.httpBodies).toEqual([]);
     expect(dataCollection.cookies).toBe(false);
     expect(dataCollection.userInfo).toBe(false);
+  });
+});
+
+describe('scrubLog', () => {
+  it('masks email addresses in the message and its parameters, plain or URL-encoded', () => {
+    const log = scrubLog({
+      level: 'error',
+      message: 'GET /admin/customers?email=jane%40example.com: 500 for jane@example.com',
+      attributes: { 'sentry.message.parameter.0': 'a.b+c@shop.co.uk', count: 3 },
+    });
+    expect(log.message).toBe('GET /admin/customers?email=[Filtered]: 500 for [Filtered]');
+    expect(log.attributes).toEqual({ 'sentry.message.parameter.0': '[Filtered]', count: 3 });
+  });
+
+  it('leaves a line without an email alone', () => {
+    expect(scrubLog({ level: 'warn', message: 'Order ORO-1001 saved' }).message).toBe('Order ORO-1001 saved');
   });
 });
