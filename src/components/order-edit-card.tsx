@@ -73,9 +73,13 @@ function OrderEditForm({
   const [delivery, setDelivery] = useState(order.estimatedDelivery ?? '');
   const [confirmCancel, setConfirmCancel] = useState(false);
 
+  // An unpaid order keeps its status and tracking number (the API answers 409); the delivery day can change
+  const lock = orderEditLock(order.paymentStatus);
   const changes: OrderChanges = {};
-  if (status !== order.status) changes.status = status;
-  if (tracking.trim() !== (order.trackingNumber ?? '')) changes.trackingNumber = tracking.trim() || null;
+  // Locked fields are never sent, even if the order became unpaid while the form was open
+  if (!lock.locked && status !== order.status) changes.status = status;
+  if (!lock.locked && tracking.trim() !== (order.trackingNumber ?? ''))
+    changes.trackingNumber = tracking.trim() || null;
   if (delivery !== (order.estimatedDelivery ?? '')) changes.estimatedDelivery = delivery || null;
   const dirty = Object.keys(changes).length > 0;
 
@@ -86,8 +90,6 @@ function OrderEditForm({
 
   const moves = nextStatuses(order.status);
   const final = isFinalStatus(order.status);
-  // An unpaid order keeps its status and tracking number (the API answers 409); the delivery day can change
-  const lock = orderEditLock(order.paymentStatus);
   const statusOff = lock.locked || final || moves.length === 0;
   const cancelling = changes.status === 'cancelled';
 
