@@ -48,15 +48,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // A data call that still answers 401 after the refresh means the session is over; a 403 means the
   // account is not the admin (any more). Both end at the sign-in page with a reason.
   useEffect(() => {
-    return queryClient.getQueryCache().subscribe((event) => {
-      if (event.type !== 'updated' || event.action.type !== 'error') return;
-      if (event.query.queryKey[0] === 'auth') return;
-      const reason = sessionEndReason(event.action.error);
+    const onError = (error: unknown) => {
+      const reason = sessionEndReason(error);
       if (reason === 'expired') forget(SESSION_ENDED_MESSAGE);
       if (reason === 'not-admin') {
         void api.auth.signOut().catch(ignore).then(() => forget(NOT_ADMIN_MESSAGE));
       }
+    };
+    const stopQueries = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated' || event.action.type !== 'error') return;
+      if (event.query.queryKey[0] === 'auth') return;
+      onError(event.action.error);
     });
+    // A save can meet the same answers as a read
+    const stopMutations = queryClient.getMutationCache().subscribe((event) => {
+      if (event.type !== 'updated' || event.action.type !== 'error') return;
+      onError(event.action.error);
+    });
+    return () => {
+      stopQueries();
+      stopMutations();
+    };
   }, [queryClient, forget]);
 
   const signIn = useCallback(

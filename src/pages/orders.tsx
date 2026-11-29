@@ -1,12 +1,11 @@
 import { SearchIcon, ShoppingBagIcon } from 'lucide-react';
-import { useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useCallback } from 'react';
+import { OrdersTable } from '@/components/orders-table';
 import { PageHeader } from '@/components/page-header';
-import { SortHead } from '@/components/sort-head';
+import { Pager } from '@/components/pager';
+import { SearchBox } from '@/components/search-box';
 import { EmptyState, ErrorState, TableSkeleton } from '@/components/states';
-import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import {
   Select,
   SelectContent,
@@ -15,116 +14,54 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
-import { useOrders } from '@/hooks/use-orders';
-import { formatDateTime, formatMoney } from '@/lib/format';
-import {
-  filterOrders,
-  ORDER_SORT_KEYS,
-  orderCustomerName,
-  sortOrders,
-  statusLabel,
-  type OrderSortKey,
-  type SortDirection,
-} from '@/lib/orders';
-import { KNOWN_ORDER_STATUSES } from '@/lib/schemas';
+import { useListParams } from '@/hooks/use-list-params';
+import { useOrderSearch } from '@/hooks/use-orders';
+import { isOrderStatus, ORDER_STATUSES } from '@/lib/order-status';
+import { statusLabel } from '@/lib/orders';
+import { cn } from '@/lib/utils';
 
 const ALL = 'all';
-const COLUMNS: { key: OrderSortKey; label: string; align?: 'right' }[] = [
-  { key: 'id', label: 'Order' },
-  { key: 'date', label: 'Date' },
-  { key: 'customer', label: 'Customer' },
-  { key: 'status', label: 'Status' },
-  { key: 'total', label: 'Total', align: 'right' },
-];
+const PAGE_SIZE = 25;
+const COLUMNS = ['Order', 'Date', 'Customer', 'Status', 'Total'];
 
-/** Dates and totals start with the newest and the largest; text columns start at A. */
-function defaultDirection(key: OrderSortKey): SortDirection {
-  return key === 'date' || key === 'total' ? 'desc' : 'asc';
-}
-
-/** Search, filter and sort live in the address bar, so the back button and a shared link keep them. */
-function useOrderListState() {
-  const [params, setParams] = useSearchParams();
-  const sortParam = params.get('sort');
-  const sort: OrderSortKey = ORDER_SORT_KEYS.find((key) => key === sortParam) ?? 'date';
-  const dirParam = params.get('dir');
-  const direction: SortDirection =
-    dirParam === 'asc' || dirParam === 'desc' ? dirParam : defaultDirection(sort);
-
-  function update(changes: Record<string, string | null>) {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        for (const [key, value] of Object.entries(changes)) {
-          if (value) next.set(key, value);
-          else next.delete(key);
-        }
-        return next;
-      },
-      { replace: true },
-    );
-  }
-
-  return {
-    search: params.get('q') ?? '',
-    status: params.get('status') ?? '',
-    sort,
-    direction,
-    setSearch: (value: string) => update({ q: value || null }),
-    setStatus: (value: string) => update({ status: value || null }),
-    toggleSort: (key: OrderSortKey) =>
-      update({
-        sort: key,
-        dir: key === sort ? (direction === 'asc' ? 'desc' : 'asc') : defaultDirection(key),
-      }),
-    reset: () => update({ q: null, status: null }),
-  };
-}
-
+/** The API searches, filters and pages. The search, the status and the page are in the address bar. */
 export function OrdersPage() {
-  const orders = useOrders();
-  const state = useOrderListState();
-  const { search, status, sort, direction } = state;
+  const list = useListParams();
+  const { page, update } = list;
+  const q = list.get('q');
+  const statusParam = list.get('status');
+  const status = isOrderStatus(statusParam) ? statusParam : '';
 
-  const statuses = useMemo(() => {
-    const found = new Set<string>(KNOWN_ORDER_STATUSES);
-    for (const order of orders.data ?? []) found.add(order.status);
-    return [...found];
-  }, [orders.data]);
-
-  const rows = useMemo(
-    () => sortOrders(filterOrders(orders.data ?? [], search, status), sort, direction),
-    [orders.data, search, status, sort, direction],
-  );
+  const orders = useOrderSearch({
+    page,
+    pageSize: PAGE_SIZE,
+    q: q || undefined,
+    status: status || undefined,
+  });
+  const onSearch = useCallback((value: string) => update({ q: value || null }), [update]);
+  const filtered = q !== '' || status !== '';
 
   return (
     <>
-      <PageHeader
-        title="Orders"
-        description="The latest 200 orders, newest first. Search, filter and sort happen in your browser."
-      />
+      <PageHeader title="Orders" description="Every order, newest first." />
       <div className="flex flex-wrap items-center gap-3">
-        <InputGroup className="w-full max-w-xs bg-card">
-          <InputGroupAddon>
-            <SearchIcon aria-hidden="true" />
-          </InputGroupAddon>
-          <InputGroupInput
-            type="search"
-            aria-label="Search orders"
-            placeholder="Order id, name, email or tracking"
-            value={search}
-            onChange={(event) => state.setSearch(event.target.value)}
-          />
-        </InputGroup>
-        <Select value={status || ALL} onValueChange={(value) => state.setStatus(value === ALL ? '' : value)}>
+        <SearchBox
+          value={q}
+          onSearch={onSearch}
+          label="Search orders"
+          placeholder="Order id, name, email or tracking"
+        />
+        <Select
+          value={status || ALL}
+          onValueChange={(value) => update({ status: value === ALL ? null : value })}
+        >
           <SelectTrigger aria-label="Filter by status" className="w-44 bg-card">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
               <SelectItem value={ALL}>All statuses</SelectItem>
-              {statuses.map((value) => (
+              {ORDER_STATUSES.map((value) => (
                 <SelectItem key={value} value={value}>
                   {statusLabel(value)}
                 </SelectItem>
@@ -132,88 +69,65 @@ export function OrdersPage() {
             </SelectGroup>
           </SelectContent>
         </Select>
-        {orders.data && (
-          <p className="ml-auto text-sm text-muted-foreground" role="status">
-            {rows.length === orders.data.length
-              ? `${orders.data.length} orders`
-              : `${rows.length} of ${orders.data.length} orders`}
-          </p>
-        )}
       </div>
 
       {orders.isPending ? (
-        <TableSkeleton columns={COLUMNS.map((column) => column.label)} />
+        <TableSkeleton columns={COLUMNS} />
       ) : orders.isError ? (
         <ErrorState
           title="Could not load the orders"
           error={orders.error}
           onRetry={() => void orders.refetch()}
         />
-      ) : orders.data.length === 0 ? (
+      ) : orders.data.total === 0 && !filtered ? (
         <EmptyState
           icon={ShoppingBagIcon}
           title="No orders yet"
           description="Orders show up here as soon as a customer checks out."
         />
-      ) : rows.length === 0 ? (
+      ) : orders.data.total === 0 ? (
         <EmptyState
           icon={SearchIcon}
           title="No orders match"
           description="Try another search, or clear the status filter."
         >
-          <Button variant="outline" size="sm" onClick={state.reset}>
+          <Button variant="outline" size="sm" onClick={() => update({ q: null, status: null })}>
             Clear search and filter
           </Button>
         </EmptyState>
       ) : (
-        <div className="rounded-lg border bg-card">
-          <Table>
-            <caption className="sr-only">Orders</caption>
-            <TableHeader>
-              <TableRow>
-                {COLUMNS.map((column) => (
-                  <SortHead
-                    key={column.key}
-                    label={column.label}
-                    align={column.align}
-                    active={sort === column.key}
-                    direction={direction}
-                    onSort={() => state.toggleSort(column.key)}
-                  />
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((order) => (
-                <TableRow key={order.id}>
-                  <TableCell>
-                    <Link
-                      to={`/orders/${encodeURIComponent(order.id)}`}
-                      className="font-medium underline-offset-4 hover:underline"
-                    >
-                      {order.id}
-                    </Link>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {formatDateTime(order.createdAt)}
-                  </TableCell>
-                  <TableCell className="max-w-44 lg:max-w-72">
-                    <div className="truncate">{orderCustomerName(order)}</div>
-                    <div className="truncate text-xs text-muted-foreground" title={order.customer.email}>
-                      {order.customer.email}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={order.status} />
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatMoney(order.total, order.currency)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <>
+          {orders.data.items.length === 0 ? (
+            <EmptyState
+              icon={SearchIcon}
+              title="This page is empty"
+              description="There are fewer orders than this page number needs."
+            >
+              <Button variant="outline" size="sm" onClick={() => list.setPage(1)}>
+                Go to the first page
+              </Button>
+            </EmptyState>
+          ) : (
+            <div
+              className={cn(
+                'rounded-lg border bg-card transition-opacity',
+                orders.isPlaceholderData && 'opacity-60',
+              )}
+              aria-busy={orders.isPlaceholderData}
+            >
+              <OrdersTable orders={orders.data.items} caption="Orders" />
+            </div>
+          )}
+          <Pager
+            page={orders.data.page}
+            pageSize={orders.data.pageSize}
+            total={orders.data.total}
+            shown={orders.data.items.length}
+            noun="orders"
+            busy={orders.isPlaceholderData}
+            onPage={list.setPage}
+          />
+        </>
       )}
     </>
   );

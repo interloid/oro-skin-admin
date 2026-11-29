@@ -143,6 +143,11 @@ export interface RequestOptions<S extends z.ZodType | undefined = undefined> {
   body?: unknown;
   /** Checks the answer. Leave out for calls that answer nothing (204). */
   schema?: S;
+  /**
+   * Answer the JSON exactly as the API sent it, after the schema has checked it, instead of the schema's
+   * copy (which may drop or reorder keys). For objects that are edited and sent back whole.
+   */
+  raw?: boolean;
   /** Set to false for the auth calls that must not trigger a refresh (sign-in, sign-out) */
   refreshOn401?: boolean;
   signal?: AbortSignal;
@@ -157,7 +162,7 @@ export async function request(
   path: string,
   options: RequestOptions<z.ZodType | undefined> = {},
 ): Promise<unknown> {
-  const { method = 'GET', body, schema, refreshOn401 = true, signal } = options;
+  const { method = 'GET', body, schema, raw = false, refreshOn401 = true, signal } = options;
   const init: RequestInit = { method, signal };
   if (body !== undefined) {
     init.headers = { 'content-type': 'application/json' };
@@ -191,5 +196,5 @@ export async function request(
         .map((issue) => `${issue.path.join('.') || 'answer'}: ${issue.message}`),
     });
   }
-  return parsed.data;
+  return raw ? json : parsed.data;
 }

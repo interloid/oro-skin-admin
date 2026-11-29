@@ -1,15 +1,19 @@
 import {
   FileTextIcon,
+  HistoryIcon,
   LayoutDashboardIcon,
   LogOutIcon,
   PackageIcon,
+  SettingsIcon,
   ShoppingBagIcon,
   UserCogIcon,
   UsersIcon,
+  type LucideIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth } from '@/auth/auth-context';
+import { ScreenLoading } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import {
@@ -30,18 +34,38 @@ import {
 } from '@/components/ui/sidebar';
 import { Spinner } from '@/components/ui/spinner';
 
-const NAV = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboardIcon, end: true },
-  { to: '/orders', label: 'Orders', icon: ShoppingBagIcon, end: false },
-  { to: '/customers', label: 'Customers', icon: UsersIcon, end: false },
-  { to: '/users', label: 'Users', icon: UserCogIcon, end: false },
-] as const;
+interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  end: boolean;
+}
 
-/** Screens that wait for admin endpoints in the API. Listed so nobody looks for them; not links. */
-const COMING_NEXT = [
-  { label: 'Products', icon: PackageIcon },
-  { label: 'Content', icon: FileTextIcon },
-] as const;
+const NAV: { label: string; items: NavItem[] }[] = [
+  {
+    label: 'Shop',
+    items: [
+      { to: '/', label: 'Dashboard', icon: LayoutDashboardIcon, end: true },
+      { to: '/orders', label: 'Orders', icon: ShoppingBagIcon, end: false },
+      { to: '/customers', label: 'Customers', icon: UsersIcon, end: false },
+      { to: '/products', label: 'Products', icon: PackageIcon, end: false },
+    ],
+  },
+  {
+    label: 'Content',
+    items: [
+      { to: '/content/pages', label: 'Pages', icon: FileTextIcon, end: false },
+      { to: '/content/site', label: 'Site settings', icon: SettingsIcon, end: false },
+    ],
+  },
+  {
+    label: 'Admin',
+    items: [
+      { to: '/users', label: 'Users', icon: UserCogIcon, end: false },
+      { to: '/audit-log', label: 'Audit log', icon: HistoryIcon, end: false },
+    ],
+  },
+];
 
 function isActive(pathname: string, to: string, end: boolean): boolean {
   return end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
@@ -52,39 +76,25 @@ function Navigation() {
   const { setOpenMobile } = useSidebar();
   return (
     <>
-      <SidebarGroup>
-        <SidebarGroupLabel>Shop</SidebarGroupLabel>
-        <SidebarGroupContent>
-          <SidebarMenu>
-            {NAV.map((item) => (
-              <SidebarMenuItem key={item.to}>
-                <SidebarMenuButton asChild isActive={isActive(pathname, item.to, item.end)}>
-                  <NavLink to={item.to} end={item.end} onClick={() => setOpenMobile(false)}>
-                    <item.icon aria-hidden="true" />
-                    <span>{item.label}</span>
-                  </NavLink>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroupContent>
-      </SidebarGroup>
-      <SidebarGroup>
-        <SidebarGroupLabel>Coming next</SidebarGroupLabel>
-        <SidebarGroupContent>
-          <ul className="flex flex-col gap-1 px-2 text-sm text-muted-foreground">
-            {COMING_NEXT.map((item) => (
-              <li key={item.label} className="flex h-8 items-center gap-2">
-                <item.icon className="size-4" aria-hidden="true" />
-                {item.label}
-              </li>
-            ))}
-          </ul>
-          <p className="px-2 pt-1 text-xs text-muted-foreground">
-            These screens arrive when the API has admin endpoints for them.
-          </p>
-        </SidebarGroupContent>
-      </SidebarGroup>
+      {NAV.map((group) => (
+        <SidebarGroup key={group.label}>
+          <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {group.items.map((item) => (
+                <SidebarMenuItem key={item.to}>
+                  <SidebarMenuButton asChild isActive={isActive(pathname, item.to, item.end)}>
+                    <NavLink to={item.to} end={item.end} onClick={() => setOpenMobile(false)}>
+                      <item.icon aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </NavLink>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      ))}
     </>
   );
 }
@@ -159,7 +169,9 @@ export function AppLayout() {
           <span className="text-sm text-muted-foreground">Oroskin Admin</span>
         </div>
         <main id="main" className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-6 p-4 md:p-6">
-          <Outlet />
+          <Suspense fallback={<ScreenLoading />}>
+            <Outlet />
+          </Suspense>
         </main>
       </SidebarInset>
     </SidebarProvider>

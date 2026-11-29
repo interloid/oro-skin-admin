@@ -20,10 +20,29 @@ export function createQueryClient(): QueryClient {
   });
 }
 
+/**
+ * Lists are `[..., 'list', query]` and single rows `[..., 'one', id]`, so `['admin', 'orders']`
+ * names every order answer at once when a write must refresh them.
+ */
 export const queryKeys = {
   me: ['auth', 'me'] as const,
   summary: ['admin', 'summary'] as const,
   users: ['admin', 'users'] as const,
   customers: ['admin', 'customers'] as const,
+  customerList: ['admin', 'customers', 'list'] as const,
+  customer: (id: number) => ['admin', 'customers', 'one', id] as const,
+  customerOrders: (id: number) => ['admin', 'customers', 'one', id, 'orders'] as const,
+  customerAddresses: (id: number) => ['admin', 'customers', 'one', id, 'addresses'] as const,
   orders: ['admin', 'orders'] as const,
+  orderList: (query: object) => ['admin', 'orders', 'list', query] as const,
+  order: (id: string) => ['admin', 'orders', 'one', id] as const,
+  products: ['admin', 'products'] as const,
+  productList: (query: object) => ['admin', 'products', 'list', query] as const,
+  product: (handle: string) => ['admin', 'products', 'one', handle] as const,
+  pages: ['admin', 'pages'] as const,
+  pageList: ['admin', 'pages', 'list'] as const,
+  page: (slug: string) => ['admin', 'pages', 'one', slug] as const,
+  site: ['admin', 'site'] as const,
+  audit: ['admin', 'audit'] as const,
+  auditList: (query: object) => ['admin', 'audit', 'list', query] as const,
 };

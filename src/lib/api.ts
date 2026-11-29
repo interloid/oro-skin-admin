@@ -1,25 +1,86 @@
 import { z } from 'zod';
 import { request } from './http';
+import type { JsonObject, PageJson } from './content';
 import {
+  adminProductSchema,
   adminSummarySchema,
   adminUserSchema,
+  auditEntrySchema,
   authSessionSchema,
   authUserSchema,
+  customerAddressSchema,
   customerSchema,
   orderSchema,
+  pageContentSchema,
+  pagedSchema,
+  pageSummarySchema,
+  siteSchema,
+  type AdminProduct,
   type AdminSummary,
   type AdminUser,
+  type AuditEntry,
   type AuthUser,
   type Customer,
+  type CustomerAddress,
   type Order,
+  type Paged,
+  type PageSummary,
 } from './schemas';
+
+/** `?page=&pageSize=` of the paged lists. The API's default page size is 25 and its largest is 100. */
+export interface PageQuery {
+  page?: number;
+  pageSize?: number;
+}
+
+/** `PATCH /admin/orders/:id`: only the fields that are sent change. At least one is needed. */
+export interface OrderChanges {
+  status?: string;
+  /** `null` removes it */
+  trackingNumber?: string | null;
+  /** `YYYY-MM-DD`; `null` removes it */
+  estimatedDelivery?: string | null;
+}
+
+/** `PATCH /admin/products/:handle` */
+export interface ProductChanges {
+  title?: string;
+  subtitle?: string;
+  descriptionHtml?: string;
+  vendor?: string;
+  type?: string;
+  tags?: string[];
+  badges?: string[];
+}
+
+/** `PATCH /admin/products/:handle/variants/:variantId`. Money is minor units. */
+export interface VariantChanges {
+  price?: number;
+  /** `null` = none */
+  compareAtPrice?: number | null;
+  /** The new number in stock, not a difference */
+  inventory?: number;
+  available?: boolean;
+}
+
+/** A query string from the values that are set. Empty values are left out. */
+export function queryString(values: Record<string, string | number | undefined>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined && value !== '') params.set(key, String(value));
+  }
+  const text = params.toString();
+  return text ? `?${text}` : '';
+}
+
+const segment = encodeURIComponent;
 
 /**
  * Every call the portal makes, one typed function each. The portal may call only `/auth/*` and
  * `/admin/*`: every other route of the API needs a service key that must never be in a browser.
  *
- * To add a write later: add a function here (`request(path, { method: 'PATCH', body, schema })`) and a
- * mutation next to the resource's query hook in `src/hooks`.
+ * A new call goes here first (`request(path, { method: 'PATCH', body, schema })`), then a query or a
+ * mutation in the resource's file in `src/hooks`.
  */
 export const api = {
   auth: {
@@ -54,9 +115,105 @@ export const api = {
     customers(signal?: AbortSignal): Promise<Customer[]> {
       return request('/admin/customers', { schema: z.array(customerSchema), signal });
     },
-    /** The latest orders, newest first, at most 200 */
-    orders(signal?: AbortSignal): Promise<Order[]> {
-      return request('/admin/orders', { schema: z.array(orderSchema), signal });
+    /** One customer. 404 for an id that has no customer. */
+    customer(id: number, signal?: AbortSignal): Promise<Customer> {
+      return request(`/admin/customers/${id}`, { schema: customerSchema, signal });
+    },
+    /** Every order of one customer, newest first */
+    customerOrders(id: number, signal?: AbortSignal): Promise<Order[]> {
+      return request(`/admin/customers/${id}/orders`, { schema: z.array(orderSchema), signal });
+    },
+    customerAddresses(id: number, signal?: AbortSignal): Promise<CustomerAddress[]> {
+      return request(`/admin/customers/${id}/addresses`, {
+        schema: z.array(customerAddressSchema),
+        signal,
+      });
+    },
+
+    /** Orders, newest first, one page. `q` looks in the order id, email, names and tracking number. */
+    searchOrders(
+      query: PageQuery & { status?: string; q?: string },
+      signal?: AbortSignal,
+    ): Promise<Paged<Order>> {
+      return request(`/admin/orders/search${queryString({ ...query })}`, {
+        schema: pagedSchema(orderSchema),
+        signal,
+      });
+    },
+    /** One order by its public id. 404 for an unknown id. */
+    order(id: string, signal?: AbortSignal): Promise<Order> {
+      return request(`/admin/orders/${segment(id)}`, { schema: orderSchema, signal });
+    },
+    /** Answers the order after the change. 409 for a status move that is not allowed. */
+    updateOrder(id: string, changes: OrderChanges): Promise<Order> {
+      return request(`/admin/orders/${segment(id)}`, {
+        method: 'PATCH',
+        body: changes,
+        schema: orderSchema,
+      });
+    },
+
+    products(query: PageQuery & { q?: string }, signal?: AbortSignal): Promise<Paged<AdminProduct>> {
+      return request(`/admin/products${queryString({ ...query })}`, {
+        schema: pagedSchema(adminProductSchema),
+        signal,
+      });
+    },
+    product(handle: string, signal?: AbortSignal): Promise<AdminProduct> {
+      return request(`/admin/products/${segment(handle)}`, { schema: adminProductSchema, signal });
+    },
+    /** Answers the whole product after the change */
+    updateProduct(handle: string, changes: ProductChanges): Promise<AdminProduct> {
+      return request(`/admin/products/${segment(handle)}`, {
+        method: 'PATCH',
+        body: changes,
+        schema: adminProductSchema,
+      });
+    },
+    /** Answers the whole product after the change */
+    updateVariant(handle: string, variantId: number, changes: VariantChanges): Promise<AdminProduct> {
+      return request(`/admin/products/${segment(handle)}/variants/${variantId}`, {
+        method: 'PATCH',
+        body: changes,
+        schema: adminProductSchema,
+      });
+    },
+
+    pages(signal?: AbortSignal): Promise<PageSummary[]> {
+      return request('/admin/pages', { schema: z.array(pageSummarySchema), signal });
+    },
+    /** The stored page, as it arrived: unknown keys and the key order are kept (`raw`). */
+    page(slug: string, signal?: AbortSignal): Promise<PageJson> {
+      return request(`/admin/pages/${segment(slug)}`, {
+        schema: pageContentSchema,
+        raw: true,
+        signal,
+      }) as Promise<PageJson>;
+    },
+    /** Replaces the whole page. Send the object that was read, changed only where it was edited. */
+    replacePage(slug: string, page: PageJson): Promise<PageJson> {
+      return request(`/admin/pages/${segment(slug)}`, {
+        method: 'PUT',
+        body: page,
+        schema: pageContentSchema,
+        raw: true,
+      }) as Promise<PageJson>;
+    },
+    /** The stored site settings, as they arrived (`raw`) */
+    site(signal?: AbortSignal): Promise<JsonObject> {
+      return request('/admin/site', { schema: siteSchema, raw: true, signal });
+    },
+    /** Replaces the whole site object: this changes the live shop */
+    replaceSite(site: JsonObject): Promise<JsonObject> {
+      return request('/admin/site', { method: 'PUT', body: site, schema: siteSchema, raw: true });
+    },
+
+    /** Every change made through the admin API, newest first */
+    auditLog(query: PageQuery, signal?: AbortSignal): Promise<Paged<AuditEntry>> {
+      return request(`/admin/audit-log${queryString({ ...query })}`, {
+        schema: pagedSchema(auditEntrySchema),
+        signal,
+      });
     },
   },
 };

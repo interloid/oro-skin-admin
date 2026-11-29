@@ -202,3 +202,97 @@ describe('errors', () => {
     });
   });
 });
+
+describe('writes and whole objects', () => {
+  it('hands back a page exactly as the API sent it, unknown keys and key order included', async () => {
+    const stored =
+      '{"theme":{"tone":"warm"},"slug":"home","sections":[{"extra":1,"type":"hero","props":{"b":2,"a":1},"id":"h"}],"title":"Home","zzz":null}';
+    fetchMock.mockResolvedValueOnce(
+      new Response(stored, { status: 200, headers: { 'content-type': 'application/json' } }),
+    );
+    const page = await api.admin.page('home');
+    expect(JSON.stringify(page)).toBe(stored);
+    expect(calls()).toEqual([`GET ${BASE}/admin/pages/home`]);
+  });
+
+  it('still refuses a page that is not a page', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { slug: 'home', title: 'Home' }));
+    await expect(api.admin.page('home')).rejects.toMatchObject({ kind: 'shape' });
+  });
+
+  it('sends the whole page back on save', async () => {
+    const page = { odd: true, slug: 'home', title: 'Home', sections: [], tail: [1] };
+    fetchMock.mockResolvedValueOnce(json(200, page));
+    await api.admin.replacePage('home', page);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe(`${BASE}/admin/pages/home`);
+    expect(init?.method).toBe('PUT');
+    expect(init?.body).toBe(JSON.stringify(page));
+  });
+
+  it('sends only the changed fields of an order, to the escaped id', async () => {
+    fetchMock.mockResolvedValueOnce(apiError(409, 'An order cannot go from "delivered" to "pending"'));
+    const error = (await api.admin
+      .updateOrder('ORO 1/2', { trackingNumber: null })
+      .catch((e: unknown) => e)) as ApiError;
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe(`${BASE}/admin/orders/ORO%201%2F2`);
+    expect(init?.method).toBe('PATCH');
+    expect(init?.body).toBe('{"trackingNumber":null}');
+    // The API's own sentence is what the screen shows
+    expect(error.status).toBe(409);
+    expect(error.message).toBe('An order cannot go from "delivered" to "pending"');
+    expect(error.requestId).toBe('req-1');
+  });
+
+  it('keeps every validation message of a 400', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(400, {
+        error: 'price must be 0 or more',
+        message: 'price must be 0 or more',
+        statusCode: 400,
+        requestId: 'req-2',
+        details: ['price must be 0 or more', 'inventory must be a whole number of units'],
+      }),
+    );
+    const error = (await api.admin
+      .updateVariant('skin-tint', 100101, { price: -1 })
+      .catch((e: unknown) => e)) as ApiError;
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(`${BASE}/admin/products/skin-tint/variants/100101`);
+    expect(error.message).toBe('price must be 0 or more');
+    expect(error.details).toHaveLength(2);
+  });
+
+  it('names the wait of a 429 on a save', async () => {
+    fetchMock.mockResolvedValueOnce(apiError(429, 'Too many requests.', { 'retry-after': '42' }));
+    const error = (await api.admin.replaceSite({ name: 'Oroskin' }).catch((e: unknown) => e)) as ApiError;
+    expect(error.retryAfterSeconds).toBe(42);
+    expect(error.message).toBe('Too many requests. Try again in 42 seconds.');
+  });
+
+  it('asks for one page of a list', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { items: [], total: 0, page: 2, pageSize: 25 }));
+    await expect(api.admin.searchOrders({ page: 2, pageSize: 25, status: 'pending', q: 'ana' })).resolves.toEqual({
+      items: [],
+      total: 0,
+      page: 2,
+      pageSize: 25,
+    });
+    expect(calls()).toEqual([`GET ${BASE}/admin/orders/search?page=2&pageSize=25&status=pending&q=ana`]);
+  });
+
+  it('reads a summary from before revenue per currency existed', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(200, {
+        customers: 1,
+        orders: 2,
+        products: 3,
+        newsletterSubscribers: 4,
+        contactMessages: 5,
+        revenue: 600,
+        currency: 'USD',
+      }),
+    );
+    await expect(api.admin.summary()).resolves.toMatchObject({ revenue: 600, revenueByCurrency: [] });
+  });
+});

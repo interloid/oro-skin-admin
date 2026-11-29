@@ -1,4 +1,5 @@
 import { SearchXIcon } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { DetailList, None } from '@/components/detail-list';
 import { PageHeader } from '@/components/page-header';
@@ -18,8 +19,11 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useOrders } from '@/hooks/use-orders';
+import { OrderEditCard } from '@/components/order-edit-card';
+import { UnsavedGuard } from '@/components/unsaved-guard';
+import { useOrder } from '@/hooks/use-orders';
 import { formatDateTime, formatDay, formatMoney } from '@/lib/format';
+import { isApiError } from '@/lib/http';
 import { orderCustomerName } from '@/lib/orders';
 import type { Order } from '@/lib/schemas';
 
@@ -289,9 +293,10 @@ function NotesCard({ order }: { order: Order }) {
 
 export function OrderDetailPage() {
   const { orderId = '' } = useParams();
-  const orders = useOrders();
+  const query = useOrder(orderId);
+  const [dirty, setDirty] = useState(false);
 
-  if (orders.isPending) {
+  if (query.isPending) {
     return (
       <>
         <PageHeader title={`Order ${orderId}`} back={BACK} />
@@ -305,28 +310,14 @@ export function OrderDetailPage() {
       </>
     );
   }
-  if (orders.isError) {
-    return (
-      <>
-        <PageHeader title={`Order ${orderId}`} back={BACK} />
-        <ErrorState
-          title="Could not load the order"
-          error={orders.error}
-          onRetry={() => void orders.refetch()}
-        />
-      </>
-    );
-  }
-
-  const order = orders.data.find((candidate) => candidate.id === orderId);
-  if (!order) {
+  if (query.isError && isApiError(query.error) && query.error.status === 404) {
     return (
       <>
         <PageHeader title="Order not found" back={BACK} />
         <EmptyState
           icon={SearchXIcon}
-          title={`No order "${orderId}" in the list`}
-          description="The portal reads the latest 200 orders. An older order, or a wrong id, is not in that list."
+          title={`No order "${orderId}"`}
+          description="There is no order with this id. Check the id, or look for the order in the list."
         >
           <Button asChild variant="outline" size="sm">
             <Link to="/orders">Back to orders</Link>
@@ -335,9 +326,23 @@ export function OrderDetailPage() {
       </>
     );
   }
+  if (query.isError) {
+    return (
+      <>
+        <PageHeader title={`Order ${orderId}`} back={BACK} />
+        <ErrorState
+          title="Could not load the order"
+          error={query.error}
+          onRetry={() => void query.refetch()}
+        />
+      </>
+    );
+  }
 
+  const order = query.data;
   return (
     <>
+      <UnsavedGuard when={dirty} />
       <PageHeader
         title={`Order ${order.id}`}
         description={`Placed ${formatDateTime(order.createdAt)}`}
@@ -354,6 +359,7 @@ export function OrderDetailPage() {
           </div>
         </div>
         <div className="flex flex-col gap-4">
+          <OrderEditCard order={order} onDirtyChange={setDirty} />
           <Charges order={order} />
           <TrackingCard order={order} />
           <NotesCard order={order} />

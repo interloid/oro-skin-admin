@@ -29,8 +29,13 @@ export const adminSummarySchema = z.looseObject({
   products: z.int(),
   newsletterSubscribers: z.int(),
   contactMessages: z.int(),
+  /** Orders in the site's currency only; cancelled orders are left out */
   revenue: z.int(),
   currency: z.string(),
+  /** One line per currency that has orders, the site's first. Amounts in different currencies are never added. */
+  revenueByCurrency: z
+    .array(z.looseObject({ currency: z.string(), revenue: z.int(), orders: z.int() }))
+    .default([]),
 });
 export type AdminSummary = z.infer<typeof adminSummarySchema>;
 
@@ -107,9 +112,10 @@ export const shippingAddressSchema = z.looseObject({
   phone: z.string().optional(),
 });
 
-/** The statuses the API has today. The field is read as text so a new status does not break the table. */
-export const KNOWN_ORDER_STATUSES = ['pending', 'processing', 'in-transit', 'delivered'] as const;
-
+/**
+ * The order's status is read as text so a status the API adds later does not break the table. The ones
+ * known today, and the moves between them, are in `order-status.ts`.
+ */
 export const orderSchema = z.looseObject({
   id: z.string(),
   cartId: z.string(),
@@ -135,3 +141,97 @@ export const orderSchema = z.looseObject({
   deliveredAt: z.string().nullable(),
 });
 export type Order = z.infer<typeof orderSchema>;
+
+/** A paged list of the admin API: one page of rows and how many rows match in all. `page` starts at 1. */
+export const pagedSchema = <T extends z.ZodType>(item: T) =>
+  z.looseObject({ items: z.array(item), total: z.int(), page: z.int(), pageSize: z.int() });
+export interface Paged<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export const customerAddressSchema = z.looseObject({
+  id: z.int(),
+  label: z.string(),
+  isDefault: z.boolean(),
+  name: z.string(),
+  line1: z.string(),
+  line2: z.string().optional(),
+  city: z.string(),
+  region: z.string(),
+  postalCode: z.string(),
+  country: z.string(),
+});
+export type CustomerAddress = z.infer<typeof customerAddressSchema>;
+
+export const variantSchema = z.looseObject({
+  id: z.int(),
+  sku: z.string(),
+  title: z.string(),
+  options: z.array(z.string()),
+  price: z.int(),
+  compareAtPrice: z.int().nullable(),
+  available: z.boolean(),
+  inventory: z.int(),
+  image: z.string().nullable(),
+});
+export type Variant = z.infer<typeof variantSchema>;
+
+export const adminProductSchema = z.looseObject({
+  id: z.int(),
+  handle: z.string(),
+  title: z.string(),
+  subtitle: z.string(),
+  vendor: z.string(),
+  type: z.string(),
+  tags: z.array(z.string()),
+  badges: z.array(z.string()),
+  descriptionHtml: z.string(),
+  rating: z.looseObject({ value: z.number(), count: z.int() }),
+  price: z.int(),
+  compareAtPrice: z.int().nullable(),
+  available: z.boolean(),
+  options: z.array(z.looseObject({ name: z.string(), values: z.array(z.string()) })),
+  variants: z.array(variantSchema),
+  images: z.array(z.looseObject({ src: z.string(), alt: z.string() })),
+  collections: z.array(z.string()),
+  updatedAt: z.string(),
+});
+export type AdminProduct = z.infer<typeof adminProductSchema>;
+
+export const pageSummarySchema = z.looseObject({
+  slug: z.string(),
+  title: z.string(),
+  updatedAt: z.string(),
+});
+export type PageSummary = z.infer<typeof pageSummarySchema>;
+
+/**
+ * A page and the site settings are checked only as far as the portal reads them, and the calls hand
+ * back the JSON as it arrived (`raw` in `http.ts`), not Zod's copy: the object is sent back whole on
+ * save, and a key the portal does not know must survive that, in its place.
+ */
+export const pageContentSchema = z.looseObject({
+  slug: z.string(),
+  title: z.string(),
+  seo: z.record(z.string(), z.unknown()).optional(),
+  sections: z.array(
+    z.looseObject({ id: z.string(), type: z.string(), props: z.record(z.string(), z.unknown()) }),
+  ),
+});
+export const siteSchema = z.record(z.string(), z.unknown());
+
+export const auditEntrySchema = z.looseObject({
+  id: z.int(),
+  createdAt: z.string(),
+  userId: z.int(),
+  userEmail: z.string(),
+  action: z.string(),
+  targetType: z.string(),
+  targetId: z.string(),
+  changes: z.record(z.string(), z.looseObject({ from: z.unknown(), to: z.unknown() })),
+  requestId: z.string().nullable(),
+});
+export type AuditEntry = z.infer<typeof auditEntrySchema>;

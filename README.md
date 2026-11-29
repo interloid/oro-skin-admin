@@ -3,7 +3,10 @@
 The admin portal of the Oroskin online shop: a browser app (front end only) for the people who run the shop.
 It reads its data from the Oroskin API in `../oro-skin-api` and has no data of its own.
 
-This is the first version. It is read-only: it shows what the admin endpoints of the API return today.
+This is the second version. It reads orders, customers, products, pages, the site settings, the accounts and the
+audit log, and it changes orders (status, tracking, delivery day), products (texts, tags, badges), variants
+(price, stock, on sale), pages and the site settings. Every change goes through the API's admin endpoints and
+is written to the API's audit log.
 
 ## Run
 
@@ -51,20 +54,62 @@ public.
 ## Screens
 
 - **Sign in.** Email and password. Errors from the API are shown in the form.
-- **Dashboard.** The numbers of `GET /admin/summary` (revenue, orders, customers, products, newsletter
-  subscribers, contact messages) and the eight latest orders.
-- **Orders.** The latest 200 orders with search (order id, name, email, tracking number), a status filter and
-  sorting on every column. Search, filter and sort are kept in the address bar. One order opens a detail view:
-  items, charges, discount codes, customer, shipping address, delivery and tracking, note and extra fields.
-- **Customers.** Every customer with search. One customer opens a detail view: profile, rewards, and that
-  customer's orders among the latest 200.
+- **Dashboard.** The numbers of `GET /admin/summary` and the eight latest orders. "Revenue" counts the orders
+  in the site's currency only. When the shop has orders in more than one currency, a table shows the revenue
+  and the number of orders per currency: amounts in different currencies are never added together.
+- **Orders.** Every order, 25 per page, newest first (`GET /admin/orders/search`). The API does the search
+  (order id, email, names, tracking number), the status filter and the paging; all three are in the address
+  bar. There is no column sorting any more: the API answers newest first only.
+  - One order (`GET /admin/orders/:id`): items, charges, discount codes, customer, shipping address,
+    delivery, note and extra fields, and a form to change it (`PATCH /admin/orders/:id`).
+  - **Status.** The menu offers only the moves the API allows: pending to processing, in transit, delivered
+    or cancelled; processing to in transit, delivered or cancelled; in transit to delivered. Delivered and
+    cancelled are final. Cancelling asks for confirmation and says that the stock goes back on sale.
+  - **Tracking number** (up to 64 characters, empty for none) and **expected delivery** (a day, empty for
+    none) can change in any status.
+  - Only the fields that differ are sent. A refusal (400, 409) shows the API's own sentence next to the form.
+- **Customers.** Every customer with search in the browser. One customer (`GET /admin/customers/:id`): the
+  profile, the rewards, the saved addresses (`.../addresses`) and every order of the account (`.../orders`).
+  Read-only: the API has no route that changes a customer.
+- **Products.** The catalogue, 25 per page, searched by the API (`GET /admin/products`): thumbnail, title,
+  type, price range, total stock and whether it is on sale. A thumbnail shows only when the image URL is
+  absolute (`https://...`): a path such as `/images/x.webp` belongs to the storefront's domain, which the
+  portal does not know, so those rows show a placeholder.
+  - One product: a form for the title, subtitle, vendor, type, tags and badges (chips: Enter or a comma adds
+    one) and the description (`PATCH /admin/products/:handle`).
+  - The description is HTML and the shop shows it exactly as written. The portal shows a **text preview**
+    only: the HTML is parsed in a separate, inert document and only its words are read back. Typed HTML is
+    never put into the page.
+  - **Variants**: each row is its own small form for the price, the compare-at price (empty for none), the
+    stock (the new number, not a difference) and the on-sale switch
+    (`PATCH /admin/products/:handle/variants/:variantId`). Prices are typed as amounts ("12.50") and sent
+    in minor units (1250): see "Money typed by the admin".
+- **Pages** (Content). The list of pages, and an editor for one page (`GET` and `PUT /admin/pages/:slug`):
+  the title, the SEO fields when the page has them, and the sections in order. A section can move up or
+  down, be removed (with confirmation), and have its content edited as JSON. A parse error shows under the
+  editor and saving is off while any open editor is invalid. A section cannot be added here.
+- **Site settings** (Content). The whole site object as JSON (`GET` and `PUT /admin/site`), with a warning and
+  a confirmation: saving changes the live shop at once (announcement bar, menus, footer, currency, delivery
+  charge and tax). The API checks the required fields and its refusal is shown.
+- **Audit log.** Every change made through the admin API, 25 per page, newest first: when, who, the action,
+  the target (a link to its screen) and each changed field as "before → after". The API writes long texts
+  and whole objects as "changed" only.
 - **Users.** Every sign-in account: email, name, role, active sessions, created.
 
 The sidebar starts open on a desktop and closed on a tablet (below 1024px); the menu button in the top bar
 opens it. Below 768px it opens as a sheet.
 
-Every screen has a loading, an empty and an error state. The error state shows the API's message and the
-request id.
+On every screen:
+
+- **Loading, empty and error states.** The error state shows the API's message and the request id. An id that
+  has no order, customer, product or page shows "not found" with a way back.
+- **List state is in the address bar** (search, status, page), so the back button, a reload and a shared link
+  keep it. A search is sent after a short pause, not on every letter, and goes back to page 1.
+- **Unsaved changes are guarded.** Leaving a screen with changes that are not saved asks first, and closing or
+  reloading the tab shows the browser's own question.
+- **A save tells its result**: a short message in the corner when it worked, and the API's message next to the
+  form (and in the corner) when it did not. After a save the form starts again from the API's answer; nothing
+  is shown as saved before the API has said so.
 
 ## Rules
 
@@ -82,13 +127,42 @@ These come from the API and are not up for debate.
 4. **Admins only.** An account with another role is signed out with a clear message. This is checked after
    sign-in, on the first load, and whenever a data call answers 403.
 5. **One error shape.** The API answers `{ error, message, statusCode, requestId, details }`. The portal shows
-   `message`. 401, 403, 429 and a network failure all have a readable message. A 429 names the wait when the
-   browser can read `Retry-After`.
+   `message`; when a 400 has several validation messages (`details`) it shows them all. 401, 403, 429 and a
+   network failure all have a readable message. A 429 names the wait from the `Retry-After` header ("Try
+   again in 14 minutes"), which the API's CORS setup lets the browser read, like `X-Request-Id`.
 6. **Money is an integer in minor units** (12500 is $125.00) and **dates are ISO strings**. Format them with
    `src/lib/format.ts` only. A calendar day (`YYYY-MM-DD`) is formatted in UTC so it never shows the day before.
 7. **API answers are checked with Zod** (`src/lib/schemas.ts`). The schemas are written by hand from the API's
    `openapi.generated.json` and its Zod schemas. Extra fields are allowed, so the API can grow without breaking
    the portal. When the API changes a shape, change the schema here too.
+8. **Writes send only what changed.** A `PATCH` body holds the fields that differ and nothing else (the API
+   refuses an empty body and unknown fields). The save button is off while nothing differs.
+9. **A page and the site settings go back whole and untouched.** `PUT` replaces the stored JSON, and the API
+   keeps keys it does not know and the order of the keys, because the storefront owns these shapes. So the
+   portal sends back the object it read, changed only where the admin edited (`src/lib/content.ts`), and reads
+   these two answers as raw JSON instead of a Zod copy (`raw: true` in `src/lib/http.ts`).
+10. **The API decides.** The allowed status moves and the field limits are copied here only to offer the right
+    choices and catch typing mistakes early. The API's answer is what counts and what is shown.
+
+## Money typed by the admin
+
+The API takes prices as integers in minor units. `src/lib/money.ts` turns what is typed into that number by
+working on the digits of the text, never by multiplying a decimal number (in floating point `19.99 * 100` is
+`1998.9999999999998`).
+
+| Typed | Sent |
+| --- | --- |
+| `12`, `12.`, `12.0`, `12.00` | 1200 |
+| `12.5`, `12.50` | 1250 |
+| `0.07` | 7 |
+| `.5` | 50 |
+| `1,234.56` | 123456 |
+
+Refused, with a sentence under the row: an empty price, a negative amount, anything that is not a plain
+amount (`$12`, `1e3`, `12 50`), commas that are not thousands separators (`12,5`), more decimals than the
+currency has (`12.345` is refused, never rounded), and an amount above 21,474,836.47 (the API's limit).
+The number of decimals follows the site's currency (2 for USD, 0 for JPY), which the portal reads from
+`GET /admin/summary`.
 
 ## Layout
 
@@ -96,37 +170,71 @@ These come from the API and are not up for debate.
 src/
   lib/
     env.ts           VITE_API_URL
-    http.ts          fetch with cookies, the 401 refresh and retry, ApiError
-    api.ts           one typed function per API call
+    http.ts          fetch with cookies, the 401 refresh and retry, ApiError, raw answers
+    api.ts           one typed function per API call, reads and writes
     schemas.ts       Zod schemas of the API answers
-    format.ts        money, dates, numbers
-    orders.ts        search, filter and sort helpers
+    format.ts        money, dates, numbers for display
+    money.ts         money and stock typed by the admin, to minor units and back
+    order-status.ts  the order statuses and the allowed moves
+    content.ts       editing a page or the site object without losing unknown keys; JSON parsing
+    products.ts      price range, stock, thumbnail, labels, the HTML text preview
+    audit.ts         audit values as text, the screen an entry links to
+    paging.ts        page numbers
+    orders.ts        names and status labels; the customer list filter
     query-client.ts  TanStack Query defaults and query keys
   auth/              who is signed in, the admin-only rule (session.ts) and the route guard
-  hooks/             one query hook per resource (summary, orders, customers, users)
-  components/        layout, shared states, tables; ui/ holds the shadcn/ui components
+  hooks/             one file per resource: its queries and its mutations; use-list-params.ts for list state
+  components/        layout, shared states, forms (order-edit-card, product-form, variants-table), pager,
+                     search-box, chip-input, json-field, unsaved-guard, save-error; ui/ is shadcn/ui
   pages/             one file per screen
 ```
 
-To add a write call later: add a typed function to `src/lib/api.ts`, then a mutation next to the query hook of
-that resource in `src/hooks/`.
+To add a call: add a typed function to `src/lib/api.ts`, then a query or a mutation in the resource's file in
+`src/hooks/`. A mutation puts the API's answer into the cache (`setQueryData`) and invalidates the lists that
+show the old row, the summary when a number may have moved, and the audit log.
+
+## Bundle
+
+Every screen is its own chunk, loaded when it is first opened (`React.lazy` in `src/App.tsx`; the frame shows
+"Loading the screen" meanwhile, and "This screen could not be shown" with a reload button if the code of a
+screen cannot be fetched). Three groups of libraries have chunks of their own, which change rarely and stay in
+the browser's cache between versions of the portal (`vite.config.ts`): `react`, `router` and `data` (TanStack
+Query and Zod). The other libraries land where they are used.
+
+| | First version | Now |
+| --- | --- | --- |
+| Largest chunk | 592 kB (182 kB gzipped), the whole app | 218 kB (67 kB gzipped), `react` |
+| First load, all JavaScript | 592 kB (182 kB gzipped), 1 file | 628 kB (197 kB gzipped), 7 files in parallel |
+| One more screen | nothing | 1 to 33 kB |
+
+The first load grew a little although the app more than doubled: toasts, dialogs and the router's data
+features are new. The build must not warn about a large chunk: split, do not raise the limit.
 
 ## What is next
 
-Not in this version, because the API has no admin endpoints for them yet (the sidebar says so too):
+Not in this version, because the API has no admin endpoints for them yet:
 
-- **Products**: list, create, edit, stock, images.
-- **Content**: site settings, pages, articles.
-- **Order changes**: set a status, add a tracking number and an expected delivery day.
-- Reading one order or one customer directly, and paging through more than the latest 200 orders.
-- The customer's addresses, subscriptions and wishlist. The API serves them under `/api/customers/:id/...`,
-  which the portal may not call (rule 1); they need a copy under `/api/admin/`.
+- **Creating and deleting** products and variants, product images, options, collections and the handle.
+- **Articles**, and creating or deleting a page. Adding a section to a page (the portal does not know which
+  section types and props the storefront accepts).
+- **Changing a customer**, and the customer's subscriptions, wishlist and payment methods.
+- A carrier for the tracking number (the API has no field for it), refunds, and order notes by the admin.
 - Newsletter subscribers and contact messages, which today are only counted on the dashboard.
+- Search or filters in the audit log.
 
 ## Known gaps
 
-- The dashboard's revenue is the API's sum of all order totals under one currency code. Orders in another
-  currency are added as they are, so the number is only right while every order uses the same currency.
-- The app is one JavaScript chunk (about 180 kB gzipped). Split the routes when it grows.
-- The API's CORS setup does not expose `Retry-After` or `X-Request-Id` to browser code. A 429 still shows the
-  API's message, but without the wait. The request id still shows because it is also in the error body.
+- **Product thumbnails are placeholders with the current data.** The seed data stores image paths on the
+  storefront's domain (`/images/...`). The portal has no setting for that domain, so it cannot show them.
+- **Pages and the site settings are edited as JSON**, on purpose: one honest editor instead of a form per
+  section type that would lag behind the storefront. It needs someone who can read JSON. The API checks the
+  required fields, not what the storefront does with a value.
+- **No draft, no preview and no undo for content.** A save is live at once. The audit log says that a page or
+  the site settings changed, not what they were before.
+- **Two admins editing the same thing**: the last save wins. The API has no version check. Stock is the same:
+  it is set to the number typed, even if an order took units in between.
+- **The description preview is text only.** It does not show how the shop will format the HTML.
+- The customer list is still every customer in one answer, filtered in the browser: the API has no paged
+  customer search.
+- Tests cover the pure code (money, status moves, page editing, the API client, the admin-only rule,
+  formatters). There are no component or browser tests in the repository.

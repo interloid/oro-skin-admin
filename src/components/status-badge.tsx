@@ -7,6 +7,7 @@ const DOT: Record<string, string> = {
   processing: 'bg-chart-2',
   'in-transit': 'bg-primary',
   delivered: 'bg-success',
+  cancelled: 'bg-destructive',
 };
 
 /** The order status as text with a coloured dot. The text carries the meaning, the dot only helps. */
