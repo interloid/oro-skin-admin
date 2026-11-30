@@ -71,16 +71,19 @@ One-time setup:
 1. **Vercel project.** `npx vercel link` in this folder, in the same Vercel team as the storefront.
    `.vercel/project.json` (git-ignored) then holds `orgId` and `projectId`.
 2. **GitHub environments** `development` and `production`: secret `VERCEL_TOKEN` (a token of that team),
-   variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`, and optionally `APP_DOMAIN_ALIAS` on `development` only
-   (a fixed domain for the newest main build).
-3. **Vercel project → Environment Variables**, per environment (Preview / Production): `VITE_API_URL` (the
-   hosted API, ending in `/api`) and the `VITE_SENTRY_*` values. `vercel pull` loads them into the build.
-4. **On the API**, set `ADMIN_ORIGIN` to the portal's address (CORS), per environment.
+   variables `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `API_ORIGIN` (the API's address without `/api`, for
+   example `https://oro-skin-api-development.up.railway.app`), and optionally `APP_DOMAIN_ALIAS` on
+   `development` only (a fixed domain for the newest main build).
+3. **Vercel project → Environment Variables**, per environment (Preview / Production): `VITE_API_URL=/api`
+   and the `VITE_SENTRY_*` values. `vercel pull` loads them into the build.
+4. **On the API**, set `ADMIN_ORIGIN` to the portal's address, per environment: the API refuses a signed-in
+   write from any other origin.
 
-**Sign-in needs the portal and the API on the same site.** The API's session cookies are `SameSite=Lax`, so
-the browser does not send them from `*.vercel.app` to `*.up.railway.app`: sign-in would fail. Before the first
-real use, either put both on one domain (for example `admin.example.com` and `api.example.com`), or add a
-rewrite in `vercel.json` that sends `/api/*` to the API and set `VITE_API_URL=/api`.
+**Why `/api` on the portal's own domain.** The API's session cookies are `SameSite=Lax`, so a browser would not
+send them from `*.vercel.app` to `*.up.railway.app`, and sign-in would fail. With `API_ORIGIN` set, the deploy
+adds a rewrite to `vercel.json` that passes `/api/*` on to the API: the browser only ever talks to the portal's
+domain, the cookies belong to it, and no CORS is involved. Locally nothing changes (`VITE_API_URL` is the
+API's full address).
 
 Release: `git tag v1.0.0 && git push origin v1.0.0` from an up-to-date `main`, after its main deploy finished.
 
