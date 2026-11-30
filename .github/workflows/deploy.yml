@@ -91,14 +91,16 @@ jobs:
 
   deploy:
     needs: [verify-release, checks]
-    # Development: CI finished green for a push to main.
+    # Development: CI finished green for a push to main of this repository (never a
+    # pull request or a fork: this repo is public, and the job holds the deploy token).
     # Production: a tag that passed verify-release and the checks.
     if: >-
       always() &&
       (
         (github.event_name == 'workflow_run' &&
          github.event.workflow_run.conclusion == 'success' &&
-         github.event.workflow_run.event == 'push') ||
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_repository.full_name == github.repository) ||
         (github.ref_type == 'tag' &&
          needs.verify-release.result == 'success' &&
          needs.checks.result == 'success')
@@ -153,13 +155,14 @@ jobs:
           mv vercel.json.tmp vercel.json
           echo "/api/* -> $dest"
 
-      # The GitHub environment is where the app's settings are kept: copy them into the
-      # Vercel project for this environment, where `vercel pull` (the build) and the
-      # running app read them. Names only in the log (scripts/vercel-env-sync.mjs).
+      # The GitHub environment is where the app's settings are kept: copy its variables
+      # (VITE_*) into the Vercel project for this environment, where `vercel pull` reads
+      # them for the build. The portal has no secrets of its own (every VITE_ value ends
+      # up in the browser), so none is passed. Names only in the log
+      # (scripts/vercel-env-sync.mjs).
       - name: Copy the settings to Vercel
         env:
           GH_VARS: ${{ toJSON(vars) }}
-          GH_SECRETS: ${{ toJSON(secrets) }}
         run: node scripts/vercel-env-sync.mjs
 
       - name: Build the app
