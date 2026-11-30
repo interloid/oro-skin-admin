@@ -9,6 +9,8 @@
 #                         ci.yml runs again for the tag first.
 #
 # Order within a deploy:
+#   0. the GitHub environment's settings (VITE_*) copied into the Vercel project
+#      (scripts/vercel-env-sync.mjs): change them on GitHub, not in Vercel
 #   1. vercel pull: the project's settings and environment variables
 #      (VITE_API_URL, VITE_SENTRY_*), which Vite bakes into the bundle; and, when
 #      API_ORIGIN is set, a rewrite of /api/* to the API added to vercel.json
@@ -138,7 +140,7 @@ jobs:
       - run: npm ci
 
       # API_ORIGIN (variable, optional): the API's address without /api, for example
-      # https://oro-skin-api-development.up.railway.app. The portal then calls /api on its own domain
+      # https://oro-skin-api-dev.up.railway.app. The portal then calls /api on its own domain
       # (VITE_API_URL=/api) and Vercel passes those calls on to the API, so the API's SameSite=Lax session
       # cookies belong to the portal's domain and sign-in works across *.vercel.app and the API's host.
       - name: Send /api to the API
@@ -150,6 +152,15 @@ jobs:
           jq --arg d "$dest" '.rewrites = [{source: "/api/:path*", destination: $d}] + .rewrites' vercel.json > vercel.json.tmp
           mv vercel.json.tmp vercel.json
           echo "/api/* -> $dest"
+
+      # The GitHub environment is where the app's settings are kept: copy them into the
+      # Vercel project for this environment, where `vercel pull` (the build) and the
+      # running app read them. Names only in the log (scripts/vercel-env-sync.mjs).
+      - name: Copy the settings to Vercel
+        env:
+          GH_VARS: ${{ toJSON(vars) }}
+          GH_SECRETS: ${{ toJSON(secrets) }}
+        run: node scripts/vercel-env-sync.mjs
 
       - name: Build the app
         run: |
