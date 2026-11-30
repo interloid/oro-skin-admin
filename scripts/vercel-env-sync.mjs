@@ -6,11 +6,14 @@
 // Reads (all from the workflow's env):
 //   VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID   the project to write to
 //   VERCEL_ENV                                       `preview` (GitHub development) or `production`
-//   GH_VARS, GH_SECRETS                              toJSON(vars) and toJSON(secrets) of the GitHub environment
+//   GH_VARS                                          toJSON(vars) of the GitHub environment
+//   SYNC_SECRETS                                     names of the secrets to copy, separated by spaces; each
+//                                                    one passed to the step by name (env: NAME: secrets.NAME)
 //
-// Every variable and secret with a value is upserted for that Vercel environment, except the deploy's own
-// settings (VERCEL_*, APP_DOMAIN_ALIAS, API_ORIGIN, github_token). Variables are stored as plain text,
-// secrets encrypted. Upsert only: a value set by hand in Vercel and absent here stays.
+// Every variable, and every secret named in SYNC_SECRETS, with a value is upserted for that Vercel
+// environment, except the deploy's own settings (VERCEL_*, APP_DOMAIN_ALIAS, API_ORIGIN, github_token). Variables are stored as plain text,
+// secrets encrypted. Secrets are named one by one, never passed as toJSON(secrets): a step gets only the
+// secrets it needs. Upsert only: a value set by hand in Vercel and absent here stays.
 //
 // Values are never printed; only names.
 const { VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID, VERCEL_ENV } = process.env;
@@ -34,7 +37,8 @@ const add = (json, type) => {
   }
 };
 add(process.env.GH_VARS, 'plain');
-add(process.env.GH_SECRETS, 'encrypted');
+const secretNames = (process.env.SYNC_SECRETS ?? '').split(/\s+/).filter(Boolean);
+add(JSON.stringify(Object.fromEntries(secretNames.map((name) => [name, process.env[name] ?? '']))), 'encrypted');
 if (entries.length === 0) fail('The GitHub environment has no settings to copy.');
 
 const team = VERCEL_ORG_ID.startsWith('team_') ? `&teamId=${VERCEL_ORG_ID}` : '';
