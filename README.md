@@ -72,10 +72,11 @@ One-time setup:
    `.vercel/project.json` (git-ignored) then holds `orgId` and `projectId`.
 2. **GitHub environments** `development` and `production`: secret `VERCEL_TOKEN` (a token of that team),
    variables `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `API_ORIGIN` (the API's address without `/api`, for
-   example `https://oro-skin-api-development.up.railway.app`), and optionally `APP_DOMAIN_ALIAS` on
+   example `https://oro-skin-api-dev.up.railway.app`), and optionally `APP_DOMAIN_ALIAS` on
    `development` only (a fixed domain for the newest main build).
-3. **Vercel project → Environment Variables**, per environment (Preview / Production): `VITE_API_URL=/api`
-   and the `VITE_SENTRY_*` values. `vercel pull` loads them into the build.
+3. **App variables**, in the same GitHub environments: `VITE_API_URL=/api` and the `VITE_SENTRY_*` values.
+   Every deploy copies them into the Vercel project's Preview / Production environment
+   (`scripts/vercel-env-sync.mjs`), where `vercel pull` loads them into the build. Change them on GitHub.
 4. **On the API**, set `ADMIN_ORIGIN` to the portal's address, per environment: the API refuses a signed-in
    write from any other origin.
 
